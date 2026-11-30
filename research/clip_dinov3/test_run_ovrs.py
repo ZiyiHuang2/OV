@@ -1,8 +1,11 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 import numpy as np
 
-from run_ovrs import accumulate, summarize
+from run_ovrs import accumulate, limit_recovery_checkpoints, remove_completed_recovery, summarize
 
 
 class OVRSComparisonTest(unittest.TestCase):
@@ -33,6 +36,29 @@ class OVRSComparisonTest(unittest.TestCase):
             accumulate(confusion, np.zeros((2, 2), dtype=int), np.zeros((1, 2), dtype=int), ignore=255)
         with self.assertRaisesRegex(ValueError, 'outside the evaluation vocabulary'):
             accumulate(confusion, np.array([[0]]), np.array([[2]]), ignore=255)
+
+    def test_resume_tracks_previous_snapshot_until_final_is_current(self):
+        with TemporaryDirectory() as directory:
+            output = Path(directory)
+            previous = output / 'model_0004999.pth'
+            unrelated = output / 'model_0000999.pth'
+            final = output / 'model_final.pth'
+            previous.touch()
+            unrelated.touch()
+            final.touch()
+            current = previous
+            hook = SimpleNamespace(checkpointer=SimpleNamespace(get_checkpoint_file=lambda: str(current)),
+                                   recent_checkpoints=[])
+            limit_recovery_checkpoints(hook, output, resume=True)
+            self.assertEqual(hook.max_to_keep, 1)
+            self.assertEqual(hook.recent_checkpoints, [str(previous)])
+            remove_completed_recovery(hook, final)
+            self.assertTrue(previous.is_file())
+            current = final
+            remove_completed_recovery(hook, final)
+            self.assertFalse(previous.exists())
+            self.assertTrue(unrelated.is_file())
+            self.assertTrue(final.is_file())
 
 
 if __name__ == '__main__':

@@ -7,6 +7,7 @@ import json
 from math import ceil
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import NamedTemporaryFile
@@ -96,6 +97,21 @@ def verify_upstream(root):
     return {'upstream_commit': head, 'upstream_diff_sha256': sha256(diff).hexdigest()}
 
 
+def limit_recovery_checkpoints(hook, output, resume):
+    hook.max_to_keep = 1
+    if resume:
+        previous = Path(hook.checkpointer.get_checkpoint_file())
+        if (previous.parent == output and re.fullmatch(r'model_[0-9]{7,}\.pth', previous.name)
+                and previous.is_file()):
+            hook.recent_checkpoints.append(str(previous))
+
+
+def remove_completed_recovery(hook, final_checkpoint):
+    if Path(hook.checkpointer.get_checkpoint_file()) == final_checkpoint and final_checkpoint.is_file():
+        for snapshot in hook.recent_checkpoints:
+            Path(snapshot).unlink(missing_ok=True)
+
+
 def run(args):
     source, output, root = args.manifest.resolve(), args.output.resolve(), args.upstream.resolve()
     clip_weights = args.clip_weights.resolve()
@@ -108,6 +124,7 @@ def run(args):
         raise RuntimeError('The pinned OVRS implementation requires a visible CUDA GPU')
     from detectron2.checkpoint import DetectionCheckpointer
     from detectron2.data import DatasetCatalog, MetadataCatalog
+    from detectron2.engine.hooks import PeriodicCheckpointer
     from detectron2.evaluation import DatasetEvaluator
 
     output.mkdir(parents=True, exist_ok=True)
@@ -173,7 +190,14 @@ def run(args):
     cfg = trainer_module.setup(SimpleNamespace(config_file=str(root / 'configs/vitb_384.yaml'),
                                                 opts=overrides, eval_only=eval_only))
     if not eval_only:
-        trainer = trainer_module.Trainer(cfg)
+        class RollingTrainer(trainer_module.Trainer):
+            def build_hooks(self):
+                hooks = super().build_hooks()
+                self.recovery_hook = next(hook for hook in hooks if isinstance(hook, PeriodicCheckpointer))
+                limit_recovery_checkpoints(self.recovery_hook, output, args.resume)
+                return hooks
+
+        trainer = RollingTrainer(cfg)
         clip_model = trainer.model.sem_seg_head.predictor.clip_model
         clip_trainable = sum(p.numel() for p in clip_model.parameters() if p.requires_grad)
         if (clip_trainable == 0) != (args.clip_mode == 'frozen'):
@@ -184,6 +208,7 @@ def run(args):
         write_json(completion_path, {'checkpoint_sha256': file_sha256(checkpoint),
                    'clip_trainable_parameters': clip_trainable,
                    'trainable_parameters': sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)})
+        remove_completed_recovery(trainer.recovery_hook, checkpoint)
         return
 
     class ComparisonEvaluator(DatasetEvaluator):

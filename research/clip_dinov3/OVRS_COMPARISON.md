@@ -36,3 +36,5 @@ CUDA_VISIBLE_DEVICES=0 python research/clip_dinov3/run_ovrs.py eval "${args[@]}"
 - 将 `--split H1` 和输出目录改为 `H2` 或 `full`，即可开展其他两组。中断后，沿用原参数调用 `train --resume`，启动器会检查协议和检查点。`eval` 要用与训练相同的参数。它写出 `report.json`，其中 `unseen_miou` 对应 held mIoU，`harmonic_iou` 对应 hIoU。训练端只载入 seen 文本，评估端才载入完整词表。
 
 用 `sample_ids_sha256` 与 C0/B0/C1 的完整 Val 报告检查样本顺序。`training_protocol.json` 和 `training_complete.json` 记录训练设置、上游源码差异摘要和最终权重校验信息。
+
+每 5,000 步保存一次恢复快照，一份新快照写完后替换上一份。续跑时把上次恢复点也纳入滚动保留。固定终点权重写完、校验摘要入档且 `last_checkpoint` 指向它之后，清理该次运行跟踪的中间快照。磁盘应容纳上一份恢复快照和新写入文件同时存在的峰值。历史未纳入跟踪的文件继续由原运行管理。
