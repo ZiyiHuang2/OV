@@ -1,0 +1,53 @@
+{
+  "templates": [
+    "an aerial photograph showing {}.",
+    "a top-down satellite image showing {}."
+  ],
+  "ordinary": {
+    "ship": "a ship, an elongated vessel on water",
+    "storage tank": "an industrial storage tank with a round solid roof",
+    "baseball diamond": "a baseball diamond with a fan-shaped infield",
+    "tennis court": "a tennis court with a rectangular striped playing surface",
+    "basketball court": "a basketball court with a marked rectangular playing surface",
+    "ground track field": "a ground track field with looped running lanes",
+    "bridge": "a bridge, a straight structure that spans a gap",
+    "large vehicle": "a large vehicle with a long rectangular body",
+    "small vehicle": "a small vehicle with a compact rectangular body",
+    "helicopter": "a helicopter with rotor blades and a narrow tail",
+    "swimming pool": "a swimming pool with clear blue water in a basin",
+    "roundabout": "a roundabout with road lanes around an island",
+    "soccer ball field": "a soccer ball field with a marked rectangular pitch",
+    "plane": "a plane with a fuselage, wings and a tail",
+    "harbor": "a harbor with docks and a shoreline for vessels"
+  },
+  "competitive": {
+    "tennis court": {
+      "basketball court": "a tennis court with parallel doubles sidelines and two central service boxes",
+      "swimming pool": "a tennis court with white service lines on a colored rectangular surface"
+    },
+    "basketball court": {
+      "tennis court": "a basketball court with curved three-point arcs and rectangular keys at both ends"
+    },
+    "swimming pool": {
+      "tennis court": "a swimming pool with a smooth water surface and a solid deck along its rim"
+    },
+    "plane": {
+      "helicopter": "a plane with two fixed wings jutting out of the fuselage and a fixed tailplane"
+    },
+    "helicopter": {
+      "plane": "a helicopter with long thin rotor blades radiating from a central hub and a thin tail boom"
+    },
+    "storage tank": {
+      "roundabout": "an industrial storage tank with a continuous circular roof and a cast shadow along one edge"
+    },
+    "roundabout": {
+      "storage tank": "a roundabout with a ring of pavement and branching roads around a central island"
+    },
+    "bridge": {
+      "harbor": "a bridge with a narrow continuous deck connecting opposite shores"
+    },
+    "harbor": {
+      "bridge": "a harbor with piers projecting into a basin and boats aligned along the docks"
+    }
+  }
+}
