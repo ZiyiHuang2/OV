@@ -79,6 +79,8 @@ CLIP-only 对照的视觉前向 batch 为 32，每 8 张更新一次投影。它
 
 ## 留类与 40 轮对照
 
+外部强基线的同清单结果可通过 [OVRS 配对运行指南](OVRS_COMPARISON.md) 生成。支持 iSAID 全词表以及 H1/H2 留类对照。
+
 从 `research/clip_dinov3` 运行下列命令。每个划分、seed、训练预算使用自己的输出目录，且前检与训练使用相同配置。留类入口接收已核验的原始完整 iSAID 清单，前检在输出目录中生成留类清单与像素审计，并校验清单绑定的源数据摘要和重映射掩膜摘要。训练使用 12 类，源域验证用完整 15 类。H1 留出 `storage tank`、`tennis court`、`bridge`，H2 留出 `plane`、`basketball court`、`roundabout`。
 
 ```bash

@@ -1,0 +1,44 @@
+diff --git a/cat_seg/__init__.py b/cat_seg/__init__.py
+index 4e095a2..729a105 100644
+--- a/cat_seg/__init__.py
++++ b/cat_seg/__init__.py
+@@ -18 +18 @@ from .data.dataset_mappers.mask_former_semantic_dataset_mapper import (
+-from .cat_seg_model import CATSeg
++from .cat_seg_model_ours import CATSeg
+diff --git a/cat_seg/cat_seg_model_ours.py b/cat_seg/cat_seg_model_ours.py
+index a25d00f..52dc991 100644
+--- a/cat_seg/cat_seg_model_ours.py
++++ b/cat_seg/cat_seg_model_ours.py
+@@ -181,3 +181,2 @@ class CATSeg(nn.Module):
+-            _targets = torch.zeros(outputs.shape, device=self.device)
+-            _onehot = F.one_hot(targets[mask], num_classes=num_classes).float()
+-            _targets[mask] = _onehot
++            valid_logits = outputs[mask]
++            valid_targets = F.one_hot(targets[mask], num_classes=num_classes).float()
+@@ -185 +184,2 @@ class CATSeg(nn.Module):
+-            loss = F.binary_cross_entropy_with_logits(outputs, _targets)
++            loss = F.binary_cross_entropy_with_logits(valid_logits, valid_targets, reduction="sum")
++            loss = loss / max(valid_targets.numel(), 1)
+diff --git a/cat_seg/modeling/__init__.py b/cat_seg/modeling/__init__.py
+index b788ab8..450537c 100644
+--- a/cat_seg/modeling/__init__.py
++++ b/cat_seg/modeling/__init__.py
+@@ -3 +3 @@ from .backbone.swin import D2SwinTransformer
+-from .heads.cat_seg_head import CATSegHead
+\ No newline at end of file
++from .heads.cat_seg_head_ours import CATSegHead
+\ No newline at end of file
+diff --git a/cat_seg/modeling/heads/cat_seg_head_ours.py b/cat_seg/modeling/heads/cat_seg_head_ours.py
+index 10f241d..7d47d15 100644
+--- a/cat_seg/modeling/heads/cat_seg_head_ours.py
++++ b/cat_seg/modeling/heads/cat_seg_head_ours.py
+@@ -15 +15 @@ from detectron2.modeling import SEM_SEG_HEADS_REGISTRY
+-from ..transformer.cat_seg_predictor import CATSegPredictor
++from ..transformer.cat_seg_predictor_ours import CATSegPredictor
+diff --git a/cat_seg/modeling/transformer/cat_seg_predictor_ours.py b/cat_seg/modeling/transformer/cat_seg_predictor_ours.py
+index 74ecffd..83e10af 100644
+--- a/cat_seg/modeling/transformer/cat_seg_predictor_ours.py
++++ b/cat_seg/modeling/transformer/cat_seg_predictor_ours.py
+@@ -14 +14 @@ from detectron2.layers import Conv2d
+-from .model import Aggregator
++from .model_ours import Aggregator
