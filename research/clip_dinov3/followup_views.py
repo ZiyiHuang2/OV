@@ -12,6 +12,7 @@ VIEW_MODES = {
     "clip_sliding_dino_whole": (True, False),
     "sliding": (True, True),
 }
+OUTPUT_BLEND = "whole_plus_sliding"
 
 
 def window_starts(length, window, stride):
@@ -59,11 +60,18 @@ def predict_views(model, image, text, mode, window_size, stride):
     """Accumulate unweighted window logits on the native image grid."""
     if image.ndim != 4 or len(image) != 1:
         raise ValueError("Views evaluation requires an image batch of one")
-    slide_clip, slide_dino = VIEW_MODES[mode]
-    shape = image.shape[-2:]
     if mode == "whole":
         return model(image, text)["logits"], {"clip": 1, "dino": 1}
+    if mode == OUTPUT_BLEND:
+        whole = model(image, text)["logits"]
+        sliding, calls = window_scores(model, image, text, True, True, window_size, stride)
+        return torch.lerp(whole, sliding, .5), {tower: count + 1 for tower, count in calls.items()}
+    slide_clip, slide_dino = VIEW_MODES[mode]
+    return window_scores(model, image, text, slide_clip, slide_dino, window_size, stride)
 
+
+def window_scores(model, image, text, slide_clip, slide_dino, window_size, stride):
+    shape = image.shape[-2:]
     whole_clip = whole_dino = None
     if not (slide_clip and slide_dino):
         whole_rgb = model.resize_rgb(image)

@@ -83,24 +83,57 @@ class LabeledImage:
                 objects_with_candidate_half=int((selected & (2 * candidate_objects >= self.sizes)).sum()),
             )
 
+    def baseline_error_coverage(self, spatial, candidate, classes, counts, paired=None):
+        """Coverage on B0 errors and on GT objects that B0 covers less than half."""
+        wrong = self.valid & (self.baseline != self.target)
+        missed = ~self.baseline_found
+        spatial_pixels = spatial & wrong
+        candidate_pixels = candidate & wrong
+        spatial_objects = self.count_pixels(spatial & self.valid)
+        candidate_objects = self.count_pixels(candidate & self.valid)
+        oracle_found = self.found((self.baseline == self.target) | candidate)
+        for i, name in enumerate(classes):
+            pixel_class = self.target == i
+            object_class = (self.categories == i) & missed
+            counts[name].update(
+                wrong_pixels=int((wrong & pixel_class).sum()),
+                covered_wrong_pixels=int((spatial_pixels & pixel_class).sum()),
+                correct_candidate_wrong_pixels=int((candidate_pixels & pixel_class).sum()),
+                missed_objects=int(object_class.sum()),
+                missed_objects_spatial_any=int((object_class & (spatial_objects > 0)).sum()),
+                missed_objects_candidate_any=int((object_class & (candidate_objects > 0)).sum()),
+                missed_objects_candidate_half=int((object_class & (2 * candidate_objects >= self.sizes)).sum()),
+                oracle_recoverable_objects=int((object_class & oracle_found).sum()),
+            )
+            if paired is not None:
+                counts[name].update(paired_correct_candidate_wrong_pixels=int(
+                    (paired & candidate_pixels & pixel_class).sum(),
+                ))
+
     def changes(self, prediction, counts, objects_by_class, classes, owners=None):
         correct = prediction == self.target
         changed = (prediction != self.baseline) & self.valid
         found = self.found(correct)
         recovered = found & ~self.baseline_found
         lost = ~found & self.baseline_found
+        added = changed & correct
+        overwritten = changed & (self.baseline == self.target)
         counts.update(
-            added_correct_pixels=int((changed & correct).sum()),
+            added_correct_pixels=int(added.sum()),
             new_wrong_pixels=int((changed & ~correct).sum()),
-            overwritten_correct_pixels=int((changed & (self.baseline == self.target)).sum()),
+            overwritten_correct_pixels=int(overwritten.sum()),
             recovered_objects=int(recovered.sum()), lost_objects=int(lost.sum()),
             recovered_edge_objects=int((recovered & self.at_edge).sum()),
             lost_edge_objects=int((lost & self.at_edge).sum()),
         )
+        added_by_class = np.bincount(self.target[added], minlength=len(classes))
+        overwritten_by_class = np.bincount(self.target[overwritten], minlength=len(classes))
         for i, name in enumerate(classes):
             selected = self.categories == i
             objects_by_class[name].update(recovered=int((recovered & selected).sum()),
-                                          lost=int((lost & selected).sum()))
+                                          lost=int((lost & selected).sum()),
+                                          corrected_pixels=int(added_by_class[i]),
+                                          overwritten_correct_pixels=int(overwritten_by_class[i]))
         if owners is not None:
             # Score only changed, labeled pixels. Ignore-only and no-op regions
             # have no evidence for acceptance quality under this annotation.

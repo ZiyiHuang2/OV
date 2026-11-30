@@ -8,8 +8,10 @@ import torch
 from torch.nn import functional as F
 
 
-RERANK_ARMS = ("point_fixed", "region_fixed", "point_competitive", "region_competitive")
+RERANK_ARMS = ("point_fixed", "region_fixed", "point_detailed", "region_detailed",
+               "point_competitive", "region_competitive")
 RECOVERY_RULES = ("raw", "inside_outside", "inside_outside_competitor")
+PROPOSAL_SOURCES = ("clearclip", "native_clip")
 
 
 @torch.inference_mode()
@@ -95,15 +97,20 @@ def build_competitions(scores, dino, topk, margin, radius, affinity, max_regions
     return owners, groups
 
 
-def rerank_predictions(pixel_scores, clear, owners, groups, ordinary, competitive, weight):
-    baseline = pixel_scores.argmax(-1)
+def competition_write_owners(baseline, owners, groups):
+    """Keep only native pixels that still have the anchor's B0 winner."""
     pixel_owners = expand_grid(owners, baseline.shape)
-    predictions = {name: baseline.copy() for name in RERANK_ARMS}
-    if not groups:
-        return predictions, pixel_owners
-    leaders = np.array([g.candidates[0] for g in groups])
-    pixel_owners[(pixel_owners >= 0) & (baseline != leaders[np.maximum(pixel_owners, 0)])] = -1
+    occupied = pixel_owners >= 0
+    leaders = np.array([g.candidates[0] for g in groups], dtype=np.int64)
+    pixel_owners[occupied] = np.where(
+        baseline[occupied] == leaders[pixel_owners[occupied]], pixel_owners[occupied], -1,
+    )
+    return pixel_owners
 
+
+def rerank_predictions(pixel_scores, baseline, clear, pixel_owners, groups, text_bank, weight):
+    ordinary, detailed, competitive = text_bank
+    predictions = {name: baseline.copy() for name in RERANK_ARMS}
     for index, group in enumerate(groups):
         select = pixel_owners == index
         if not select.any():
@@ -113,17 +120,17 @@ def rerank_predictions(pixel_scores, clear, owners, groups, ordinary, competitiv
         point = clear[group.center]
         area = clear[group.support].mean(axis=0)
         fixed_delta = ordinary[challengers] - ordinary[leader]
-        pair_delta = np.stack([competitive.get((c, leader), ordinary[c])
-                               - competitive.get((leader, c), ordinary[leader]) for c in challengers])
-        for name, vector, difference in (
-            ("point_fixed", point, fixed_delta), ("region_fixed", area, fixed_delta),
-            ("point_competitive", point, pair_delta), ("region_competitive", area, pair_delta),
-        ):
-            margins = original + weight * (difference @ vector)
-            best = margins.argmax(-1)
-            change = margins[np.arange(len(best)), best] > 0
-            predictions[name][select] = np.where(change, np.array(challengers)[best], leader)
-    return predictions, pixel_owners
+        detailed_delta = detailed[challengers] - detailed[leader]
+        pair_delta = np.stack([competitive.get((c, leader), detailed[c])
+                               - competitive.get((leader, c), detailed[leader]) for c in challengers])
+        for suffix, difference in (("fixed", fixed_delta), ("detailed", detailed_delta), ("competitive", pair_delta)):
+            for prefix, vector in (("point", point), ("region", area)):
+                with np.errstate(over="raise", invalid="raise"):
+                    margins = original + weight * (difference @ vector)
+                best = margins.argmax(-1)
+                change = margins[np.arange(len(best)), best] > 0
+                predictions[f"{prefix}_{suffix}"][select] = np.where(change, np.array(challengers)[best], leader)
+    return predictions
 
 
 @dataclass(frozen=True)
@@ -141,26 +148,27 @@ class RecoveryCandidate:
                 self.original + self.concentration + self.competition)
 
 
-def build_recovery_candidates(semantic, baseline, dino, topk, radius, affinity, peaks, floor):
-    """Propose from ClearCLIP before running any of the acceptance rules."""
+def build_recovery_candidates(proposal_scores, verification_scores, baseline, dino, topk, radius, affinity, peaks, floor):
+    """Vary nomination independently of the shared evidence used for acceptance."""
     ranking = np.argsort(-baseline, axis=-1, kind="stable")[..., :topk]
     result = []
-    for category in range(semantic.shape[-1]):
-        raw = semantic[..., category]
+    for category in range(proposal_scores.shape[-1]):
+        nomination = proposal_scores[..., category]
         absent = ~(ranking == category).any(axis=-1)
-        available = absent & (raw >= floor)
+        available = absent & (nomination >= floor)
         for _ in range(peaks):
             if not available.any():
                 break
-            center = np.unravel_index(np.where(available, raw, -np.inf).argmax(), raw.shape)
+            center = np.unravel_index(np.where(available, nomination, -np.inf).argmax(), nomination.shape)
             region = region_support(dino, center, radius, affinity)
             available[region] = False
             write = absent & region
-            interior = semantic[region].mean(axis=0)
+            evidence = verification_scores[..., category]
+            interior = verification_scores[region].mean(axis=0)
             outer = ndimage.binary_dilation(region, structure=np.ones((3, 3), dtype=bool)) & ~region
-            boundary_contrast = float(interior[category] - raw[outer].mean()) if outer.any() else 0.
+            boundary_contrast = float(interior[category] - evidence[outer].mean()) if outer.any() else 0.
             rival_score = np.max(np.delete(interior, category))
-            result.append(RecoveryCandidate(category, write, float(raw[center]), boundary_contrast,
+            result.append(RecoveryCandidate(category, write, float(evidence[center]), boundary_contrast,
                                             float(interior[category] - rival_score), bool(outer.any())))
     return result
 
@@ -172,13 +180,14 @@ class RecoveryWrite:
     mask: np.ndarray
 
 
-def prepare_recovery_writes(candidates, shape):
-    """Cache tight native-coordinate masks, shared by every acceptance rule."""
+def prepare_recovery_writes(candidates, native_topk):
+    """Cache eligible native-coordinate masks, shared by every acceptance rule."""
     if not candidates:
         return []
     gh, gw = candidates[0].support.shape
-    y_map = patch_indices(gh, shape[0])
-    x_map = patch_indices(gw, shape[1])
+    height, width = native_topk.shape[:2]
+    y_map = patch_indices(gh, height)
+    x_map = patch_indices(gw, width)
     writes = []
     for candidate in candidates:
         rows, cols = np.nonzero(candidate.support)
@@ -186,6 +195,7 @@ def prepare_recovery_writes(candidates, shape):
         col0, col1 = np.searchsorted(x_map, [cols.min(), cols.max() + 1])
         bounds = (slice(row0, row1), slice(col0, col1))
         mask = candidate.support[y_map[row0:row1, None], x_map[None, col0:col1]]
+        mask &= ~(native_topk[bounds] == candidate.category).any(axis=-1)
         if mask.any():
             writes.append(RecoveryWrite(candidate, bounds, mask))
     return writes
@@ -196,6 +206,8 @@ def recover_prediction(baseline, writes, rule, threshold):
     rank = RECOVERY_RULES.index(rule)
     result = baseline.copy()
     owners = np.full(baseline.shape, -1, dtype=np.int32)
+    if threshold is None:
+        return result, owners
     accepted = 0
     for proposed in sorted(writes, key=lambda w: w.candidate.scores[rank], reverse=True):
         if proposed.candidate.scores[rank] < threshold:

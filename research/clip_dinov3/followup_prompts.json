@@ -20,6 +20,23 @@
     "plane": "a plane with a fuselage, wings and a tail",
     "harbor": "a harbor with docks and a shoreline for vessels"
   },
+  "detailed": {
+    "ship": "a ship with a long hull, a deck and a wake on surrounding water",
+    "storage tank": "an industrial storage tank with a circular metal shell and a level roof",
+    "baseball diamond": "a baseball diamond with four bases, an infield and a broad curved outfield",
+    "tennis court": "a tennis court with a flat playing surface, white markings and a central net",
+    "basketball court": "a basketball court with a flat playing surface, painted markings and two hoops",
+    "ground track field": "a ground track field with several running lanes curving around an open field",
+    "bridge": "a bridge with an elevated crossing surface, side edges and a clear span",
+    "large vehicle": "a large vehicle with a long chassis, a broad roof and visible front and rear sections",
+    "small vehicle": "a small vehicle with a compact chassis, a short roof and a rounded front",
+    "helicopter": "a helicopter with a cabin, a rotor assembly and an extended tail",
+    "swimming pool": "a swimming pool with a filled basin, clear water and a paved perimeter",
+    "roundabout": "a roundabout with circular traffic lanes, entry lanes and a central island",
+    "soccer ball field": "a soccer ball field with two goals, field markings and an open pitch",
+    "plane": "a plane with a long fuselage, a pair of wings and a narrow tail section",
+    "harbor": "a harbor with sheltered water, structures at the shore and space for ships"
+  },
   "competitive": {
     "tennis court": {
       "basketball court": "a tennis court with parallel doubles sidelines and two central service boxes",
