@@ -534,8 +534,10 @@ class CombinationCore(nn.Module):
         if cfg.variant == "C6":
             self.selector=CategoryRouter()
 
-    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True):
+    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None):
         cfg = self.cfg
+        if score_stage is not None and (cfg.variant != "C1" or self.training or score_stage not in ("coarse", "both")):
+            raise ValueError("Intermediate score outputs require C1 in evaluation mode")
         visual = clip if cfg.uses_clip_visual else dino
         if visual is None or visual.shape[1] != grid[0] * grid[1] or text.ndim != 2 or len(text) < 1:
             raise ValueError("Invalid token grid or vocabulary")
@@ -621,12 +623,18 @@ class CombinationCore(nn.Module):
             result["unknown_count"]=(F.adaptive_avg_pool2d((status==0).float()[:,None],grid).flatten(1)>=1-1e-6).sum().detach()
             # Full coarse prediction means routed training never changes pseudo target vocabulary.
             result["pseudo_loss"]=F.kl_div(full_seed[mask].log_softmax(-1),target[mask],reduction="batchmean") if mask.any() else full_seed.sum()*0
+        coarse = map_grid(seed, grid)
+        if score_stage is not None:
+            result["coarse_logits"] = coarse
+            result["native_scores"] = map_grid(native, grid)
+            if score_stage == "coarse":
+                return result
         delta = None
         if cfg.has_decoder:
             if len(guides) != 2:
                 raise ValueError("Two guide levels required")
             delta = self.decoder(seed, scale * native[..., keep], text, guides, grid)
-        logits = F.interpolate(map_grid(seed, grid), output_size, mode="bilinear", align_corners=False)
+        logits = F.interpolate(coarse, output_size, mode="bilinear", align_corners=False)
         if delta is not None:
             logits = logits + F.interpolate(delta, output_size, mode="bilinear", align_corners=False)
         if len(keep) != full_k:

@@ -9,18 +9,25 @@ CONNECTIVITY = np.ones((3, 3), dtype=bool)
 
 
 class Confusion:
-    def __init__(self, classes, seen):
+    def __init__(self, classes, seen, *, allow_abstentions=False):
         self.classes = tuple(classes)
-        self.seen = set(seen)
+        self.seen = None if seen is None else set(seen)
         self.matrix = np.zeros((len(classes), len(classes)), dtype=np.int64)
+        self.abstained = np.zeros(len(classes), dtype=np.int64) if allow_abstentions else None
 
     def add(self, truth, prediction):
         k = len(self.classes)
+        if self.abstained is not None:
+            keep = prediction != -1
+            self.abstained += np.bincount(truth[~keep], minlength=k)
+            truth, prediction = truth[keep], prediction[keep]
         self.matrix += np.bincount(truth * k + prediction, minlength=k * k).reshape(k, k)
 
     def report(self):
         correct = self.matrix.diagonal()
         union = self.matrix.sum(0) + self.matrix.sum(1) - correct
+        if self.abstained is not None:
+            union += self.abstained
         iou = {name: float(100 * correct[i] / union[i]) if union[i] else None
                for i, name in enumerate(self.classes)}
 
@@ -28,14 +35,19 @@ class Confusion:
             values = [iou[name] for name in names if iou[name] is not None]
             return sum(values) / len(values) if values else None
 
-        seen = mean(name for name in self.classes if name in self.seen)
-        held = mean(name for name in self.classes if name not in self.seen)
+        seen = held = None
+        if self.seen is not None:
+            seen = mean(name for name in self.classes if name in self.seen)
+            held = mean(name for name in self.classes if name not in self.seen)
         harmonic = None
         if seen is not None and held is not None:
             harmonic = 2 * seen * held / (seen + held) if seen + held else 0.
-        return {"miou_percent": mean(self.classes), "seen_miou_percent": seen,
-                "held_miou_percent": held, "hiou_percent": harmonic,
-                "class_iou_percent": iou, "confusion": self.matrix.tolist()}
+        report = {"miou_percent": mean(self.classes), "seen_miou_percent": seen,
+                  "held_miou_percent": held, "hiou_percent": harmonic,
+                  "class_iou_percent": iou, "confusion": self.matrix.tolist()}
+        if self.abstained is not None:
+            report["abstained_by_truth"] = dict(zip(self.classes, self.abstained.tolist()))
+        return report
 
 
 class LabeledImage:
