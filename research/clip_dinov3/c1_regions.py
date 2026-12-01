@@ -56,13 +56,14 @@ def pixel_patches(grid, native_size):
 
 def component_weights(labeled, patch_ids, num_patches):
     """Count the native pixels of each semantic component in each patch."""
-    code = labeled.object_ids.astype(np.int64) * num_patches + patch_ids
-    counts = np.bincount(code[labeled.valid], minlength=(len(labeled.categories) + 1) * num_patches)
-    return counts.reshape(-1, num_patches)[1:]
+    valid = labeled.valid
+    component_ids = labeled.object_ids[valid] - 1
+    return csr_matrix((np.ones(len(component_ids), dtype=np.int64), (component_ids, patch_ids[valid])),
+                      shape=(len(labeled.categories), num_patches))
 
 
 def pool_patch_scores(weights, scores):
-    total = weights.sum(axis=1, keepdims=True)
+    total = np.asarray(weights.sum(axis=1)).reshape(-1, 1)
     return (weights @ scores) / np.maximum(total, 1)
 
 
@@ -85,34 +86,31 @@ def region_predictions(masks, scores, min_score, per_word_regions):
             better = masks[region] & (scores[region, word] > confidence)
             confidence[better] = scores[region, word]
             pred[better] = word
-        return pred, len(pairs)
+        return pred, pairs
 
     return {"region_to_word": rasterize(region_first), "word_to_region": rasterize(word_first)}
 
 
-def accumulate_geometry(labeled, masks, proposal_scores, patch_ids, patch_scores, classes, counts):
-    """Measure proposal geometry and naming against semantic components on valid pixels."""
+def accumulate_geometry(labeled, masks, patch_ids, patch_scores, decisions, classes, counts):
+    """Measure candidate recall and accepted names before pixel arbitration."""
     gt_weights = component_weights(labeled, patch_ids, len(patch_scores))
     oracle_name = pool_patch_scores(gt_weights, patch_scores).argmax(axis=1)
-    if len(masks):
-        intersection = gt_weights.astype(np.float64) @ masks.T
-        areas = gt_weights.sum(axis=0) @ masks.T
-        union = labeled.sizes[:, None] + areas - intersection
-        iou = intersection / np.maximum(union, 1)
-        best_iou = iou.max(axis=1)
-        matched = iou >= .5
-        proposed_name = proposal_scores.argmax(axis=1)
-        named = (matched & (labeled.categories[:, None] == proposed_name)).any(axis=1)
-    else:
-        best_iou = np.zeros(len(labeled.categories))
-        named = np.zeros(len(labeled.categories), dtype=bool)
+    intersection = gt_weights @ masks.T
+    areas = np.asarray(gt_weights.sum(axis=0)).ravel() @ masks.T
+    union = labeled.sizes[:, None] + areas - intersection
+    iou = intersection / np.maximum(union, 1)
+    best_iou = iou.max(axis=1, initial=0.)
+    matched = iou >= .5
     for class_id, name in enumerate(classes):
         keep = labeled.categories == class_id
         counts[name].update(
             components=int(keep.sum()),
             best_iou_sum=float(best_iou[keep].sum()),
-            match_iou25=int(((best_iou >= .25) & keep).sum()),
-            match_iou50=int(((best_iou >= .50) & keep).sum()),
-            matched_and_correctly_named_iou50=int((named & keep).sum()),
-            oracle_correct_name=int(((oracle_name == class_id) & keep).sum()),
+            match_iou25=int((best_iou[keep] >= .25).sum()),
+            match_iou50=int((best_iou[keep] >= .50).sum()),
+            oracle_correct_name=int((oracle_name[keep] == class_id).sum()),
         )
+        for method, (_, pairs) in decisions.items():
+            regions = [region for region, word in pairs if word == class_id]
+            named = matched[keep][:, regions].any(axis=1)
+            counts[name][method + "_accepted_correct_name_iou50"] += int(named.sum())

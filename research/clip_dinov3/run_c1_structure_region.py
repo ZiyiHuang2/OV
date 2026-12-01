@@ -92,7 +92,8 @@ def load_c1(args, device):
     checkpoint = {key: state.get(key) for key in ("epoch", "steps")}
     checkpoint.update(sha256=file_sha256(args.checkpoint), source_manifest_sha256=meta["manifest"],
                       seed=meta.get("seed"), size=meta["size"], weights=meta["weights"],
-                      train_classes=meta["train_classes"], prompt=meta["prompt"])
+                      train_classes=meta["train_classes"], prompt=meta["prompt"], decoder=config.decoder,
+                      source_data_sha256=meta.get("data_sha256"))
     return model, checkpoint
 
 
@@ -237,8 +238,8 @@ class PairedMetrics:
 
 def evaluate_regions(args, model, data, text, device, identity):
     algorithms = ("region_to_word", "word_to_region")
-    names = ("dense_c1", "dense_clip", *(name + suffix for name in algorithms
-                                        for suffix in ("_pure", "_overlay", "_clip_overlay")))
+    suffixes = ("_pure", "_overlay", "_clip_overlay", "_patch_clip_overlay")
+    names = ("dense_c1", "dense_clip", *(name + suffix for name in algorithms for suffix in suffixes))
     metrics = PairedMetrics(data, identity, names)
     geometry = per_class(data.classes)
     counts = Counter()
@@ -253,23 +254,27 @@ def evaluate_regions(args, model, data, text, device, identity):
         if not np.isfinite(features).all() or not np.isfinite(scores).all():
             raise FloatingPointError("Nonfinite features or CLIP scores in regional evaluation")
         patch_ids = pixel_patches(features.shape[:2], image.shape[-2:])
+        patch_clip = scores.argmax(axis=1)[patch_ids]
         pixel_counts = np.bincount(patch_ids.ravel(), minlength=len(scores))
         masks = dino_proposals(features, args.thresholds, args.proposals)
-        masks = masks[(masks * pixel_counts).sum(axis=1) > 0]
-        region_scores = pool_patch_scores(masks * pixel_counts, scores)
+        weights = masks * pixel_counts
+        nonempty = weights.sum(axis=1) > 0
+        masks = masks[nonempty]
+        region_scores = pool_patch_scores(weights[nonempty], scores)
+        decisions = region_predictions(masks, region_scores, args.min_score, args.per_word_regions)
         arms = {"dense_c1": dense, "dense_clip": dense_clip}
         counts["unique_proposals"] += len(masks)
-        for name, (prediction, pairs) in region_predictions(masks, region_scores, args.min_score,
-                                                             args.per_word_regions).items():
+        for name, (prediction, pairs) in decisions.items():
             native = prediction[patch_ids]
             covered = native >= 0
             arms[name + "_pure"] = native
             arms[name + "_overlay"] = np.where(covered, native, dense)
             arms[name + "_clip_overlay"] = np.where(covered, dense_clip, dense)
-            counts[name + "_pairs"] += pairs
+            arms[name + "_patch_clip_overlay"] = np.where(covered, patch_clip, dense)
+            counts[name + "_pairs"] += len(pairs)
             counts[name + "_covered_valid_pixels"] += int((covered & (target != data.ignore_id)).sum())
         labeled = LabeledImage(target, data.ignore_id, dense)
-        accumulate_geometry(labeled, masks, region_scores, patch_ids, scores, data.classes, geometry)
+        accumulate_geometry(labeled, masks, patch_ids, scores, decisions, data.classes, geometry)
         metrics.add(target, arms, "dense_c1", labeled=labeled)
         progress(index, len(data))
     totals = Counter()
@@ -297,9 +302,10 @@ def main():
     model, checkpoint = load_c1(args, device)
     protocol = "source" if training else args.protocol
     manifest_hash = file_sha256(args.manifest)
-    if training and (tuple(data.classes) != model.train_classes
-                     or manifest_hash != checkpoint["source_manifest_sha256"]):
-        raise ValueError("Head training needs the original C1 training manifest and ordered vocabulary")
+    if protocol == "source" and manifest_hash != checkpoint["source_manifest_sha256"]:
+        raise ValueError("Source runs require the original C1 manifest. For a different target, use --protocol transfer.")
+    if training and tuple(data.classes) != model.train_classes:
+        raise ValueError("Head training needs the checkpoint's ordered training vocabulary")
     if protocol == "source" and not set(model.train_classes).issubset(data.classes):
         raise ValueError("Source evaluation needs the complete training vocabulary in its evaluation vocabulary")
     identity = {"checkpoint": checkpoint, "manifest_sha256": manifest_hash,

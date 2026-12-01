@@ -1,3 +1,5 @@
+import importlib.util
+import json
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 import torch
 
 from c1_reassembly import SharedScoreReassembly, bilinear
@@ -13,8 +16,9 @@ from c1_regions import (accumulate_geometry, dino_proposals, pixel_patches,
                         pool_patch_scores, region_predictions)
 from combination_core import CombinationCore, Config, norm
 from followup_metrics import Confusion, LabeledImage, per_class
+from isaid_protocol import file_sha256
 from run_c1_structure_region import (SCHEMA, c1_scores, evaluate_reassembly, evaluate_regions,
-                                     train_reassembly)
+                                     main, train_reassembly)
 
 
 class SyntheticC1(torch.nn.Module):
@@ -133,9 +137,9 @@ class TestRegions(unittest.TestCase):
         choices = region_predictions(proposals, scores, .5, 1)
         np.testing.assert_array_equal(choices["region_to_word"][0], [1, 1, 1, 1])
         np.testing.assert_array_equal(choices["word_to_region"][0], [1, 1, -1, -1])
-        self.assertEqual(choices["word_to_region"][1], 2)
-        self.assertEqual(region_predictions(proposals, scores, .5, 2)["word_to_region"][1], 4)
-        self.assertEqual(region_predictions(proposals, scores, 1., 2)["word_to_region"][1], 0)
+        self.assertEqual(len(choices["word_to_region"][1]), 2)
+        self.assertEqual(len(region_predictions(proposals, scores, .5, 2)["word_to_region"][1]), 4)
+        self.assertEqual(region_predictions(proposals, scores, 1., 2)["word_to_region"][1], [])
 
     def test_geometry_excludes_ignore_but_naming_is_label_blind(self):
         classes = ("court", "bridge")
@@ -147,11 +151,18 @@ class TestRegions(unittest.TestCase):
         scores = np.array([[1., 0.], [0., 3.], [0., 1.]])
         region_scores = pool_patch_scores(masks, scores)
         geometry = per_class(classes)
-        accumulate_geometry(labeled, masks, region_scores, patches, scores, classes, geometry)
+        decisions = region_predictions(masks, region_scores, -1., 2)
+        accumulate_geometry(labeled, masks, patches, scores, decisions, classes, geometry)
         self.assertEqual(geometry["court"]["match_iou50"], 1)
-        self.assertEqual(geometry["court"]["matched_and_correctly_named_iou50"], 0)
+        self.assertEqual(geometry["court"]["region_to_word_accepted_correct_name_iou50"], 0)
+        self.assertEqual(geometry["court"]["word_to_region_accepted_correct_name_iou50"], 1)
         self.assertEqual(geometry["court"]["oracle_correct_name"], 1)
-        self.assertEqual(geometry["bridge"]["matched_and_correctly_named_iou50"], 1)
+        self.assertEqual(geometry["bridge"]["region_to_word_accepted_correct_name_iou50"], 1)
+        ignored = LabeledImage(np.full(target.shape, 255), 255, np.zeros_like(target))
+        empty = masks[:0]
+        no_matches = region_predictions(empty, region_scores[:0], -1., 2)
+        accumulate_geometry(ignored, empty, patches, scores, no_matches, classes, geometry)
+        self.assertEqual(geometry["court"]["components"], 1)
 
     def test_abstentions_count_as_false_negatives(self):
         metric = Confusion(("court", "bridge"), ("court",), allow_abstentions=True)
@@ -175,8 +186,76 @@ class TestRegions(unittest.TestCase):
             self.assertIsNone(pure["held_miou_percent"])
             self.assertEqual(sum(pure["abstained_by_truth"].values()) +
                              report["counts"][method + "_covered_valid_pixels"], valid)
-            self.assertEqual(sum(arms[method + "_clip_overlay"]["abstained_by_truth"].values()), 0)
+            for suffix in ("_clip_overlay", "_patch_clip_overlay"):
+                self.assertEqual(sum(arms[method + suffix]["abstained_by_truth"].values()), 0)
         self.assertEqual(report["rotations"], 1)
+
+
+class TestStructureCLI(unittest.TestCase):
+    def test_png_manifest_and_frozen_checkpoint_roundtrip(self):
+        data = SyntheticSplit()
+        train_classes = data.classes[:2]
+        reference = SyntheticC1()
+        checkpoint_weights = {"clip": "synthetic-clip", "dinov3": "synthetic-dino"}
+
+        def fixture_model(clip, dino, size, config, classes):
+            model = SyntheticC1()
+            model.semantic_layer.load_state_dict(reference.semantic_layer.state_dict())
+            model.dino_layer.load_state_dict(reference.dino_layer.state_dict())
+            model.clip_guides.load_state_dict(reference.clip_guides.state_dict())
+            model.train_classes = tuple(classes)
+            model.weight_hashes = checkpoint_weights
+            model.text_features = lambda vocab: torch.eye(4)[:len(vocab)]
+            return model
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "manifest.json"
+            target = root / "target.json"
+            checkpoint = root / "c1.pt"
+            Image.fromarray(data.image.permute(1, 2, 0).numpy()).save(root / "rgb.png")
+            Image.fromarray(data.truth.numpy().astype(np.uint8)).save(root / "val.png")
+            train_mask = torch.where(data.truth < 2, data.truth, data.ignore_id)
+            Image.fromarray(train_mask.numpy().astype(np.uint8)).save(root / "train.png")
+            (root / "seen.json").write_text(json.dumps(train_classes), encoding="utf-8")
+            (root / "words.json").write_text(json.dumps(data.classes), encoding="utf-8")
+            split = {"ignore_label": data.ignore_id, "train_classes": "seen.json", "test_classes": "words.json"}
+            for name in ("train", "val"):
+                split[name] = [{"sample_id": name, "file_name": "rgb.png", "sem_seg_file_name": name + ".png"}]
+            manifest.write_text(json.dumps(split), encoding="utf-8")
+            target.write_text(json.dumps(split, indent=2), encoding="utf-8")
+            metadata = {"schema": 2, "config": {"variant": "C1"}, "prompt": "fixture", "size": 16,
+                        "train_classes": train_classes, "weights": checkpoint_weights, "manifest": file_sha256(manifest)}
+            torch.save({"metadata": metadata, "core": reference.core.state_dict()}, checkpoint)
+            imports = {
+                "model": SimpleNamespace(DINO_WIDTH=6, CLIP_WIDTH=4, PROMPT="fixture", DualPatchSegmenter=object),
+                "combination_model": SimpleNamespace(CSeriesSegmenter=fixture_model),
+            }
+
+            def run_cli(mode, path, output, *extra):
+                argv = ["runner", mode, "--manifest", str(path), "--checkpoint", str(checkpoint),
+                        "--clip-weights", "clip", "--dino-weights", "dino", "--device", "cpu",
+                        "--output", str(root / output), *extra]
+                with patch.object(sys, "argv", argv):
+                    main()
+                return json.loads((root / output / "report.json").read_text(encoding="utf-8"))
+
+            with patch.dict(sys.modules, imports):
+                sys.modules.pop("run_combinations", None)
+                spec = importlib.util.spec_from_file_location("run", Path(__file__).with_name("run.py"))
+                sys.modules["run"] = run_module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(run_module)
+                train = run_cli("train-a", manifest, "train-a", "--epochs", "1")
+                paired = run_cli("eval-a", manifest, "eval-a", "--head", str(root / "train-a/head.pt"))
+                regions = run_cli("eval-b", manifest, "eval-b")
+                with self.assertRaisesRegex(ValueError, "original C1 manifest"):
+                    run_cli("eval-b", target, "wrong-source")
+                transfer = run_cli("eval-b", target, "transfer", "--protocol", "transfer")
+
+            self.assertEqual(train["head_sha256"], paired["head_sha256"])
+            self.assertEqual(paired["arms"]["native_decoder"]["confusion"], regions["arms"]["dense_c1"]["confusion"])
+            self.assertIsNotNone(regions["arms"]["dense_c1"]["held_miou_percent"])
+            self.assertIsNone(transfer["arms"]["dense_c1"]["held_miou_percent"])
 
 
 if __name__ == "__main__":
