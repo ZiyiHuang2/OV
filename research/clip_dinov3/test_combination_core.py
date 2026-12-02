@@ -19,7 +19,9 @@ class TestCore(unittest.TestCase):
     def fwd(self, m, text=None, labels=None, **kw):
         return m(self.c if m.cfg.uses_clip_visual else None, self.d if m.cfg.uses_dino else None,
                  self.t if text is None else text,
-                 20., self.grid, (12,16), self.cl,self.dl,self.guides,labels=labels, **kw)
+                 20., self.grid, (12,16), self.cl if m.cfg.uses_clip_visual else (),self.dl,
+                 self.guides if m.cfg.uses_clip_visual else [(None,d) for _,d in self.guides],
+                 labels=labels, **kw)
     def test_all_variants(self):
         for v in VARIANTS:
             with self.subTest(v=v):

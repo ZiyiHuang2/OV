@@ -19,7 +19,7 @@ from torch.nn import functional as F
 # Existing entry point sets up the pinned local CLIP and DINO dependencies.
 from run import ManifestSplit, PROMPT
 from combination_model import CSeriesSegmenter
-from combination_core import (Config, LEGACY_FUSION_PROTOCOL, MATCHED_FUSION_PROTOCOL,
+from combination_core import (Config, DINO_MATCHED_VARIANTS, LEGACY_FUSION_PROTOCOL, MATCHED_FUSION_PROTOCOL,
                               REGION_ALIGNMENT_DIRECTION_WEIGHT, VARIANTS, segmentation_loss)
 from isaid_protocol import development_epochs
 
@@ -250,8 +250,10 @@ def inference_passes(args, model, images, text):
     sizes = getattr(args, 'eval_sizes', None)
     rotations = getattr(args, 'eval_rotations', (0,))
     native_weight = getattr(args, 'native_clip_weight', 0.)
+    steps = getattr(args, 'exchange_steps', None)
+    options = {} if steps is None else {'exchange_steps': steps}
     if sizes is None and rotations == (0,) and not native_weight:
-        return model(images, text, force_keep_all=args.force_keep_all)
+        return model(images, text, force_keep_all=args.force_keep_all, **options)
 
     original_size = model.size
     scores = None
@@ -263,7 +265,7 @@ def inference_passes(args, model, images, text):
                 turns = angle // 90
                 rotated = torch.rot90(images, turns, (-2, -1)) if turns else images
                 if native_weight < 1.:
-                    result = model(rotated, text, force_keep_all=args.force_keep_all)
+                    result = model(rotated, text, force_keep_all=args.force_keep_all, **options)
                     logits, kept = result['logits'], result['kept']
                 if native_weight:
                     patches = model.clip_tokens(model.resize_rgb(rotated))[:, 1:]
@@ -370,6 +372,7 @@ def main():
     p.add_argument('--eval-loss', action='store_true', help='Report pixel cross-entropy over the evaluation vocabulary')
     p.add_argument('--eval-sizes', type=int, nargs='+', help='Evaluate at these sizes, averaging native-grid pixel logits across passes')
     p.add_argument('--eval-prompt', dest='eval_prompts', action='append', help='Template containing one {}; repeat to average normalized text embeddings')
+    p.add_argument('--exchange-steps', type=int, choices=(0, 1, 2), help='G03 evaluation-only shared-weight pass override')
     p.add_argument('--native-clip-weight', type=float, default=0., help='Weight of native CLIP patch logits in an inference-only blend')
     p.add_argument('--eval-rotations', type=int, choices=(0, 90, 180, 270), nargs='+', help='Rotate inputs, invert output rotations and average logits')
     p.add_argument('--weight-decay',type=float,default=.01); p.add_argument('--max-steps',type=int)
@@ -403,7 +406,7 @@ def main():
     if args.mode != 'train' and args.track_development:
         p.error('--track-development is training only')
     if args.mode != 'eval' and (args.eval_loss or args.eval_sizes or args.eval_rotations
-                               or args.eval_prompts or args.native_clip_weight):
+                               or args.eval_prompts or args.native_clip_weight or args.exchange_steps is not None):
         p.error('Evaluation diagnostics are evaluation only')
     args.eval_sizes = tuple(args.eval_sizes) if args.eval_sizes else None
     args.eval_rotations = tuple(args.eval_rotations or (0,))
@@ -445,6 +448,10 @@ def main():
     if args.mode=='eval':
         cfg=Config(**state['metadata']['config']); train_classes=state['metadata']['train_classes']
         multipass = len(args.eval_sizes or (args.size,)) * len(args.eval_rotations) > 1
+        if args.exchange_steps is not None and cfg.variant != 'G03':
+            p.error('--exchange-steps requires a G03 checkpoint')
+        if cfg.variant in DINO_MATCHED_VARIANTS and args.native_clip_weight:
+            p.error('Matched DINO models do not load a CLIP image tower; use a separate dual-tower arm')
         if cfg.variant == 'C6' and (multipass or args.native_clip_weight) and not args.force_keep_all:
             p.error('C6 multi-pass or native-CLIP logit averaging requires --force-keep-all')
         if args.variant and args.variant!=cfg.variant: p.error('Variant differs from checkpoint')
@@ -469,6 +476,10 @@ def main():
           'weight_decay':args.weight_decay,'alignment_weight':args.alignment_weight,'aux_weight':args.aux_weight,'pseudo_weight':args.pseudo_weight,'pseudo_warmup':args.pseudo_warmup,
           'limit':args.limit,'split':split,'trainable_parameters':sum(p.numel() for p in model.parameters() if p.requires_grad),
           'torch':str(torch.__version__),'device':str(args.device),'dtype':'float32','tf32':False, 'checkpoint_train_manifest': state['metadata']['manifest'] if state else None}
+    meta['resident_parameters'] = sum(p.numel() for p in model.parameters())
+    if cfg.variant in DINO_MATCHED_VARIANTS:
+        meta['visual_towers'] = ['dinov3']
+        meta['reference_kind'] = 'learned_dino_base_projection'
     if args.data_sha256 is not None:
         meta['data_sha256'] = args.data_sha256
     meta['training_policy'] = training_policy(args, data) if args.mode=='train' else state['metadata'].get('training_policy')
@@ -514,6 +525,8 @@ def main():
         report['inference_rotations'] = args.eval_rotations
         report['inference_prompts'] = args.eval_prompts or (PROMPT,)
         report['native_clip_weight'] = args.native_clip_weight
+        if cfg.variant == 'G03':
+            report['exchange_steps'] = 2 if args.exchange_steps is None else args.exchange_steps
     # A partial JSON file must never be mistaken for a completed job/cleanup signal.
     report_tmp = args.output/'report.tmp'
     report_tmp.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n',encoding='utf-8')

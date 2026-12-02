@@ -11,9 +11,12 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from semantic_exchange import SemanticExchange
+
 
 VARIANTS = ("C0", "B0", "D0", "C1", "C2", "C3", "C4", "C5", "C6",
-            "D01", "D02", "E01", "E02", "F01", "F02", "F08", "F09")
+            "D01", "D02", "D03", "D04", "D05", "E01", "E02", "F01", "F02", "F08", "F09", "G03")
+DINO_MATCHED_VARIANTS = ("D03", "D04", "D05")
 REGION_ALIGNMENT_DIRECTION_WEIGHT = .5
 MATCHED_FUSION_PROTOCOL = "unit_branch_cosine_v1"
 LEGACY_FUSION_PROTOCOL = "legacy_raw_sum"
@@ -52,24 +55,24 @@ class Config:
             raise ValueError("neighbors and topk must be positive")
         if (self.rs or self.pixel) and self.variant not in ("C4", "C5", "C6"):
             raise ValueError("Domain switches require C4/C5/C6")
-        if self.variant in ("E01", "E02") and self.decoder != "guided":
-            raise ValueError("C1 factorial controls require the default decoder setting")
+        if self.variant in ("E01", "E02", "G03", *DINO_MATCHED_VARIANTS) and self.decoder != "guided":
+            raise ValueError("Matched factorial controls require the default decoder setting")
 
     @property
     def concat_seed(self):
-        return self.variant in ("B0", "C1", "E01", "E02")
+        return self.variant in ("B0", "C1", "E01", "E02", "G03")
 
     @property
     def multilayer_residual(self):
-        return self.variant in ("C1", "E01")
+        return self.variant in ("C1", "E01", "D03", "D04", "G03")
 
     @property
     def has_decoder(self):
-        return self.variant not in ("C0", "B0", "D01", "D02", "E01", "F01", "F02")
+        return self.variant not in ("C0", "B0", "D01", "D02", "D04", "E01", "F01", "F02")
 
     @property
     def uses_clip_visual(self):
-        return self.variant != "D01"
+        return self.variant not in ("D01", *DINO_MATCHED_VARIANTS)
 
     @property
     def uses_dino(self):
@@ -452,6 +455,11 @@ class DecodeStage(nn.Module):
         return self.fuse(torch.cat((x, g, raw), 1))
 
 
+def visual_guide(clip, dino, grid):
+    """DINO-only guides contain no synthetic CLIP channels."""
+    return map_grid(dino if clip is None else torch.cat((clip, dino), -1), grid)
+
+
 class GuidedDecoder(nn.Module):
     def __init__(self, text_dim, cw, dw):
         super().__init__()
@@ -466,7 +474,7 @@ class GuidedDecoder(nn.Module):
         raw = torch.stack((map_grid(seed, grid), map_grid(reference, grid)), dim=2).reshape(b * k, 2, *grid)
         x = self.embed(raw)
         for stage, (c, d) in zip(self.stages, guides):
-            x = stage(x, text, map_grid(torch.cat((c, d), -1), grid), raw, b)
+            x = stage(x, text, visual_guide(c, d, grid), raw, b)
         delta = self.out(x).reshape(b, k, *x.shape[-2:])
         return delta
 
@@ -509,9 +517,11 @@ class CombinationCore(nn.Module):
         if cfg.matched_fusion:
             self.dino_projection = identity_projection(dino_dim, clip_dim)
         if cfg.multilayer_residual:
-            self.clip_merge = WeightedLayers(clip_width, clip_layers, 128)
+            if cfg.uses_clip_visual:
+                self.clip_merge = WeightedLayers(clip_width, clip_layers, 128)
             self.dino_merge = WeightedLayers(dino_dim, dino_layers, 128)
-            self.merge = nn.Sequential(nn.Linear(256, clip_dim), nn.GELU(), nn.Linear(clip_dim, clip_dim))
+            self.merge = nn.Sequential(nn.Linear(256 if cfg.uses_clip_visual else 128, clip_dim),
+                                       nn.GELU(), nn.Linear(clip_dim, clip_dim))
             nn.init.zeros_(self.merge[-1].weight)
             nn.init.zeros_(self.merge[-1].bias)
         if cfg.dual_cost:
@@ -530,14 +540,20 @@ class CombinationCore(nn.Module):
         if cfg.use_rs:
             self.memory = PrototypeMemory(train_classes, dino_dim)
         if cfg.has_decoder:
-            self.decoder = (GuidedDecoder if cfg.decoder=="guided" else SharedReconstruction)(clip_dim, clip_width, dino_dim)
+            self.decoder = (GuidedDecoder if cfg.decoder=="guided" else SharedReconstruction)(clip_dim, clip_width if cfg.uses_clip_visual else 0, dino_dim)
         if cfg.variant == "C6":
             self.selector=CategoryRouter()
+        if cfg.variant == "G03":
+            # Construct after the C1 components so same-seed initialization
+            # is identical for every shared parameter.
+            self.exchange = SemanticExchange(dino_dim, clip_dim)
 
-    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None):
+    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None, exchange_steps=None):
         cfg = self.cfg
-        if score_stage is not None and (cfg.variant != "C1" or self.training or score_stage not in ("coarse", "both")):
-            raise ValueError("Intermediate score outputs require C1 in evaluation mode")
+        if score_stage is not None and (cfg.variant not in ("C1", "G03", *DINO_MATCHED_VARIANTS) or self.training or score_stage not in ("coarse", "both")):
+            raise ValueError("Intermediate score outputs require C1, G03 or matched DINO in evaluation mode")
+        if exchange_steps is not None and (cfg.variant != "G03" or self.training or exchange_steps not in (0, 1, 2)):
+            raise ValueError("Exchange pass overrides require G03 in evaluation mode")
         visual = clip if cfg.uses_clip_visual else dino
         if visual is None or visual.shape[1] != grid[0] * grid[1] or text.ndim != 2 or len(text) < 1:
             raise ValueError("Invalid token grid or vocabulary")
@@ -546,12 +562,24 @@ class CombinationCore(nn.Module):
         if not self.training and (labels is not None or status is not None):
             raise ValueError("Ground truth cannot enter inference")
         text = norm(text)
-        native = norm(clip) @ text.T if cfg.has_decoder else None
+        if cfg.variant in DINO_MATCHED_VARIANTS:
+            if clip is not None or clip_layers or any(c is not None for c, _ in guides):
+                raise ValueError("Matched DINO models cannot consume CLIP image features")
+        native = norm(clip) @ text.T if cfg.has_decoder and cfg.uses_clip_visual else None
         z = self.base(torch.cat((clip, dino), -1) if cfg.concat_seed else visual)
+        # Unlike C1's native CLIP cosine, this is the learned DINO projection
+        # BEFORE the multilayer residual. It is not zero-shot DINO-text evidence.
+        if cfg.variant in DINO_MATCHED_VARIANTS:
+            native = norm(z) @ text.T
         if cfg.variant == "D02":
             z = z + self.capacity(z)
         if cfg.multilayer_residual:
-            z = z + self.merge(torch.cat((self.clip_merge(clip_layers), self.dino_merge(dino_layers)), -1))
+            # Preserve the legacy dual-tower execution order and state-dict names.
+            if cfg.uses_clip_visual:
+                features = torch.cat((self.clip_merge(clip_layers), self.dino_merge(dino_layers)), -1)
+            else:
+                features = self.dino_merge(dino_layers)
+            z = z + self.merge(features)
         if cfg.variant == "F01":
             projected_dino = self.dino_projection(dino)
             if self.legacy_f01:
@@ -565,6 +593,9 @@ class CombinationCore(nn.Module):
         keep = torch.arange(full_k, device=text.device)
         result = {}
         seed = scale * cs
+        if cfg.variant == "G03":
+            seed = self.exchange(seed, scale*native, dino, text, grid,
+                                 steps=2 if exchange_steps is None else exchange_steps)
         if cfg.dual_cost:
             aligned = norm(self.text_map(text))
             raw_aligned=aligned
@@ -626,7 +657,7 @@ class CombinationCore(nn.Module):
         coarse = map_grid(seed, grid)
         if score_stage is not None:
             result["coarse_logits"] = coarse
-            result["native_scores"] = map_grid(native, grid)
+            result["native_scores" if cfg.uses_clip_visual else "reference_scores"] = map_grid(native, grid)
             if score_stage == "coarse":
                 return result
         delta = None

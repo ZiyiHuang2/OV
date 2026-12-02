@@ -17,13 +17,13 @@ seed=${CSERIES_SEED:-42}
 held=${CSERIES_HELD_SPLIT:-}
 unattended=${CSERIES_UNATTENDED:-0}
 [[ "$unattended" == 0 || "$unattended" == 1 ]] || { echo 'Invalid CSERIES_UNATTENDED' >&2; exit 2; }
-lane_a=(C0 D0 C2 C3 C5 E01 D01 F01 F08)
-lane_b=(B0 C1 C4 C6 E02 D02 F02 F09)
+lane_a=(C0 D0 C2 C3 C5 E01 D01 D03 D04 F01 F08 G03)
+lane_b=(B0 C1 C4 C6 E02 D02 D05 F02 F09)
 allowed=("${lane_a[@]}" "${lane_b[@]}")
 defaults=C0,B0,D0,C1,C2,C3,C4,C5,C6
 if [[ -n "$held" ]]; then
   [[ "$held" == H1 || "$held" == H2 ]] || { echo 'CSERIES_HELD_SPLIT must be H1 or H2' >&2; exit 2; }
-  allowed=(C0 B0 D0 C1 C2 D01 D02 E01 E02 F01 F02 F08 F09)
+  allowed=(C0 B0 D0 C1 C2 D01 D02 D03 D04 D05 E01 E02 F01 F02 F08 F09 G03)
   defaults=C0,B0
 fi
 selection=${CSERIES_VARIANTS:-$defaults}
