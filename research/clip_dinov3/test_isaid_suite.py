@@ -253,13 +253,13 @@ def verify(launcher):
             report = json.loads((factorial_dir / v / "train/report.json").read_text())
             assert report["gpu"] == gpu
         assert not (factorial_dir / "B0").exists()
-        matched = {"CSERIES_VARIANTS": "D03,D04,D05,G03", "CSERIES_GPU_IDS": "gpu-a,gpu-b"}
+        matched = {"CSERIES_VARIANTS": "D03,D04,D05,D06,G03", "CSERIES_GPU_IDS": "gpu-a,gpu-b"}
         code, log = run("preflight", dest="matched", **matched)
         assert not code, log
         code, log = run("main", dest="matched", **matched)
         assert not code, log
         matched_dir = root / "matched/main"
-        for v in ("D03", "D04", "D05", "G03"):
+        for v in ("D03", "D04", "D05", "D06", "G03"):
             report = json.loads((matched_dir / v / "eval/report.json").read_text())
             assert report["config"]["variant"] == v
         assert not (matched_dir / "C1").exists()

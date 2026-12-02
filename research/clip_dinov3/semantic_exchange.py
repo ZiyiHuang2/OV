@@ -9,6 +9,9 @@ from torch import nn
 from torch.nn import functional as F
 
 
+EXCHANGE_MODES = ("adaptive", "matched_static", "matched_self", "matched_geometry")
+
+
 class SemanticExchange(nn.Module):
     """Bounded residual toward retrieved native evidence on a 3x3 neighborhood.
 
@@ -35,11 +38,15 @@ class SemanticExchange(nn.Module):
         valid = (y >= 0) & (y < h) & (x >= 0) & (x < w)
         return y.clamp(0, h-1)*w + x.clamp(0, w-1), valid
 
-    def forward(self, seed, reference, dino, text, grid, steps=2):
+    def forward(self, seed, reference, dino, text, grid, steps=2, *, mode="adaptive", diagnostics=False):
         if steps not in (0, 1, 2):
             raise ValueError("Semantic exchange supports 0, 1 or 2 shared-weight passes")
+        if mode not in EXCHANGE_MODES or (self.training and mode != "adaptive"):
+            raise ValueError("Counterfactual exchange controls are evaluation only")
+        if steps == 0 and mode != "adaptive":
+            raise ValueError("Counterfactual evidence requires at least one pass")
         if steps == 0:
-            return seed
+            return (seed, seed.new_zeros(seed.shape[:2])) if diagnostics else seed
         if seed.shape != reference.shape or seed.shape[:2] != dino.shape[:2] or seed.shape[-1] != len(text):
             raise ValueError("Semantic exchange input shapes differ")
         if seed.shape[1] != grid[0]*grid[1]:
@@ -54,7 +61,18 @@ class SemanticExchange(nn.Module):
         evidence = reference[:, idx]
         native_conf = reference.softmax(-1).amax(-1)
         current = seed
-        for _ in range(steps):
+        # Counterfactual arms use the *same* per-patch signed step strengths
+        # as the adaptive trajectory, not an independently recalibrated gate.
+        # They are mechanism diagnostics, not separately trained models.
+        counter = seed
+        remaining = seed.new_ones(seed.shape[:2]) if diagnostics else None
+        fixed_target = None
+        if mode == "matched_geometry":
+            geometry_weights = (geom / .2).masked_fill(~valid, -torch.inf).softmax(-1)
+            fixed_target = (evidence * geometry_weights[..., None]).sum(-2)
+        elif mode == "matched_self":
+            fixed_target = reference
+        for step in range(steps):
             posterior = current.softmax(-1)
             query = F.normalize(posterior @ words, dim=-1, eps=1e-6)
             semantic = (query[:, :, None, :] * query[:, idx]).sum(-1)
@@ -65,5 +83,13 @@ class SemanticExchange(nn.Module):
             gate = self.gate(torch.stack((posterior.amax(-1), coherence, neighborhood_conf), -1)).sigmoid()
             # Each pass can move at most a quarter of the way toward the readout
             # (or away for negative learned gain). No claim of guaranteed novel recall.
-            current = current + .25*self.gain.tanh()*gate*(retrieved-current)
-        return current
+            strength = .25*self.gain.tanh()*gate
+            current = current + strength*(retrieved-current)
+            if mode == "matched_static" and step == 0:
+                fixed_target = retrieved
+            if mode != "adaptive":
+                counter = counter + strength*(fixed_target-counter)
+            if diagnostics:
+                remaining = remaining*(1-strength.squeeze(-1))
+        value = current if mode == "adaptive" else counter
+        return (value, 1-remaining) if diagnostics else value

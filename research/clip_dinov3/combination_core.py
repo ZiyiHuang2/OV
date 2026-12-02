@@ -11,12 +11,12 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from semantic_exchange import SemanticExchange
+from semantic_exchange import SemanticExchange, EXCHANGE_MODES
 
 
 VARIANTS = ("C0", "B0", "D0", "C1", "C2", "C3", "C4", "C5", "C6",
-            "D01", "D02", "D03", "D04", "D05", "E01", "E02", "F01", "F02", "F08", "F09", "G03")
-DINO_MATCHED_VARIANTS = ("D03", "D04", "D05")
+            "D01", "D02", "D03", "D04", "D05", "D06", "E01", "E02", "F01", "F02", "F08", "F09", "G03")
+DINO_MATCHED_VARIANTS = ("D03", "D04", "D05", "D06")
 REGION_ALIGNMENT_DIRECTION_WEIGHT = .5
 MATCHED_FUSION_PROTOCOL = "unit_branch_cosine_v1"
 LEGACY_FUSION_PROTOCOL = "legacy_raw_sum"
@@ -64,7 +64,11 @@ class Config:
 
     @property
     def multilayer_residual(self):
-        return self.variant in ("C1", "E01", "D03", "D04", "G03")
+        return self.variant in ("C1", "E01", "D03", "D04", "D06", "G03")
+
+    @property
+    def dino_capacity_control(self):
+        return self.variant == "D06"
 
     @property
     def has_decoder(self):
@@ -519,8 +523,12 @@ class CombinationCore(nn.Module):
         if cfg.multilayer_residual:
             if cfg.uses_clip_visual:
                 self.clip_merge = WeightedLayers(clip_width, clip_layers, 128)
-            self.dino_merge = WeightedLayers(dino_dim, dino_layers, 128)
-            self.merge = nn.Sequential(nn.Linear(256 if cfg.uses_clip_visual else 128, clip_dim),
+            # D06 increases *actual* single-tower layer evidence and width;
+            # no unused capacity parameters or duplicate pseudo-CLIP branch.
+            dino_count = 12 if cfg.dino_capacity_control else dino_layers
+            dino_width = 192 if cfg.dino_capacity_control else 128
+            self.dino_merge = WeightedLayers(dino_dim, dino_count, dino_width)
+            self.merge = nn.Sequential(nn.Linear((128 if cfg.uses_clip_visual else 0) + dino_width, clip_dim),
                                        nn.GELU(), nn.Linear(clip_dim, clip_dim))
             nn.init.zeros_(self.merge[-1].weight)
             nn.init.zeros_(self.merge[-1].bias)
@@ -548,12 +556,14 @@ class CombinationCore(nn.Module):
             # is identical for every shared parameter.
             self.exchange = SemanticExchange(dino_dim, clip_dim)
 
-    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None, exchange_steps=None):
+    def forward(self, clip, dino, text, scale, grid, output_size, clip_layers=(), dino_layers=(), guides=(), labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None, exchange_steps=None, exchange_mode=None):
         cfg = self.cfg
         if score_stage is not None and (cfg.variant not in ("C1", "G03", *DINO_MATCHED_VARIANTS) or self.training or score_stage not in ("coarse", "both")):
             raise ValueError("Intermediate score outputs require C1, G03 or matched DINO in evaluation mode")
         if exchange_steps is not None and (cfg.variant != "G03" or self.training or exchange_steps not in (0, 1, 2)):
             raise ValueError("Exchange pass overrides require G03 in evaluation mode")
+        if exchange_mode is not None and (cfg.variant != "G03" or self.training or exchange_mode not in EXCHANGE_MODES):
+            raise ValueError("Exchange mode overrides require G03 in evaluation mode")
         visual = clip if cfg.uses_clip_visual else dino
         if visual is None or visual.shape[1] != grid[0] * grid[1] or text.ndim != 2 or len(text) < 1:
             raise ValueError("Invalid token grid or vocabulary")
@@ -594,8 +604,17 @@ class CombinationCore(nn.Module):
         result = {}
         seed = scale * cs
         if cfg.variant == "G03":
-            seed = self.exchange(seed, scale*native, dino, text, grid,
-                                 steps=2 if exchange_steps is None else exchange_steps)
+            if score_stage is not None:
+                result["pre_exchange_logits"] = map_grid(seed, grid)
+            exchanged = self.exchange(seed, scale*native, dino, text, grid,
+                                      steps=2 if exchange_steps is None else exchange_steps,
+                                      mode=exchange_mode or "adaptive",
+                                      diagnostics=score_stage is not None)
+            if score_stage is not None:
+                seed, strength = exchanged
+                result["exchange_strength"] = strength.reshape(seed.shape[0], *grid)
+            else:
+                seed = exchanged
         if cfg.dual_cost:
             aligned = norm(self.text_map(text))
             raw_aligned=aligned

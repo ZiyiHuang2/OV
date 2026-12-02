@@ -22,6 +22,7 @@ from combination_model import CSeriesSegmenter
 from combination_core import (Config, DINO_MATCHED_VARIANTS, LEGACY_FUSION_PROTOCOL, MATCHED_FUSION_PROTOCOL,
                               REGION_ALIGNMENT_DIRECTION_WEIGHT, VARIANTS, segmentation_loss)
 from isaid_protocol import development_epochs
+from semantic_exchange import EXCHANGE_MODES
 
 
 class StatusSplit(ManifestSplit):
@@ -246,12 +247,31 @@ def mean_for(iou, indices):
     return sum(vals) / len(vals) if vals else None
 
 
+def confusion_metrics(confusion, classes, seen):
+    intersection = confusion.diag()
+    union = confusion.sum(0)+confusion.sum(1)-intersection
+    iou = [100 * (intersection[i]/union[i]).item() if union[i] else None for i in range(len(classes))]
+    si = mean_for(iou, [i for i,c in enumerate(classes) if c in seen])
+    ui = mean_for(iou, [i for i,c in enumerate(classes) if c not in seen])
+    harmonic = (2*si*ui/(si+ui) if si+ui else 0.) if si is not None and ui is not None else None
+    return {'miou_percent': mean_for(iou, range(len(classes))), 'seen_miou': si,
+            'unseen_miou': ui, 'harmonic_iou': harmonic,
+            'class_iou': dict(zip(classes, iou)), 'confusion_matrix': confusion.tolist()}
+
+
 def inference_passes(args, model, images, text):
     sizes = getattr(args, 'eval_sizes', None)
     rotations = getattr(args, 'eval_rotations', (0,))
     native_weight = getattr(args, 'native_clip_weight', 0.)
     steps = getattr(args, 'exchange_steps', None)
     options = {} if steps is None else {'exchange_steps': steps}
+    exchange_mode = getattr(args, 'exchange_mode', None)
+    if exchange_mode is not None:
+        options['exchange_mode'] = exchange_mode
+    if getattr(args, 'stage_audit', False):
+        if sizes is not None or rotations != (0,) or native_weight:
+            raise ValueError("Stage audit requires one native model pass")
+        options['score_stage'] = 'both'
     if sizes is None and rotations == (0,) and not native_weight:
         return model(images, text, force_keep_all=args.force_keep_all, **options)
 
@@ -286,6 +306,9 @@ def evaluate(args, model, data, meta):
     text = model.text_features(data.classes, prompts) if prompts else model.text_features(data.classes)
     k = len(data.classes)
     confusion = torch.zeros(k, k, dtype=torch.long, device=args.device)
+    stage_audit = getattr(args, 'stage_audit', False)
+    stage_confusions = {}
+    strength_stats = dict(count=0, sum=0., abs_sum=0., negative=0, positive=0, min=None, max=None)
     device = torch.device(args.device)
     cuda = device.type == 'cuda'
     if cuda:
@@ -328,19 +351,43 @@ def evaluate(args, model, data, meta):
             loss_sum += F.cross_entropy(r['logits'], labels, ignore_index=data.ignore_id, reduction='sum')
         pairs = labels[valid] * k + pred[valid]
         confusion += torch.bincount(pairs, minlength=k*k).reshape(k,k)
+        if stage_audit:
+            # Same labels and geometry as the final prediction, without a
+            # second encoder pass. Never use this report as a latency benchmark.
+            stage_keys = ('native_scores', 'reference_scores', 'pre_exchange_logits', 'coarse_logits')
+            if 'coarse_logits' not in r:
+                raise RuntimeError('Stage audit did not return coarse logits')
+            for key in stage_keys:
+                if key not in r:
+                    continue
+                score = r[key]
+                if not torch.isfinite(score).all():
+                    raise RuntimeError(f'Nonfinite {key} on {names}')
+                stage_pred = F.interpolate(score, labels.shape[-2:], mode='bilinear',
+                                           align_corners=False).argmax(1)
+                stage_pairs = labels[valid]*k + stage_pred[valid]
+                if key not in stage_confusions:
+                    stage_confusions[key] = torch.zeros_like(confusion)
+                stage_confusions[key] += torch.bincount(stage_pairs, minlength=k*k).reshape(k,k)
+            if 'exchange_strength' in r:
+                strength = r['exchange_strength'].double()
+                if not torch.isfinite(strength).all():
+                    raise RuntimeError(f'Nonfinite exchange strength on {names}')
+                strength_stats['count'] += strength.numel()
+                strength_stats['sum'] += strength.sum().item()
+                strength_stats['abs_sum'] += strength.abs().sum().item()
+                strength_stats['negative'] += int((strength < 0).sum())
+                strength_stats['positive'] += int((strength > 0).sum())
+                lo, hi = strength.amin().item(), strength.amax().item()
+                strength_stats['min'] = lo if strength_stats['min'] is None else min(lo, strength_stats['min'])
+                strength_stats['max'] = hi if strength_stats['max'] is None else max(hi, strength_stats['max'])
         for y in labels:
             y = y[y != data.ignore_id]; unique = y.unique()
             present_classes += len(unique); retained_classes += torch.isin(unique, keep).sum().item()
             total_pixels += y.numel(); retained_pixels += torch.isin(y, keep).sum().item()
         for name in names: sample_digest.update((name+'\n').encode())
         del r, pred, images, labels, valid, pairs, y, unique, keep
-    intersection = confusion.diag(); union = confusion.sum(0)+confusion.sum(1)-intersection
-    iou = [100 * (intersection[i]/union[i]).item() if union[i] else None for i in range(k)]
-    si = mean_for(iou, [i for i,c in enumerate(data.classes) if c in seen]); ui = mean_for(iou, [i for i,c in enumerate(data.classes) if c not in seen])
-    harmonic = (2*si*ui/(si+ui) if si+ui else 0.) if si is not None and ui is not None else None
-    report = {**meta, 'test_classes': data.classes, 'miou_percent': mean_for(iou, range(k)),
-            'seen_miou': si, 'unseen_miou': ui, 'harmonic_iou': harmonic,
-            'class_iou': dict(zip(data.classes, iou)), 'confusion_matrix': confusion.tolist(),
+    report = {**meta, 'test_classes': data.classes, **confusion_metrics(confusion, data.classes, seen),
             'sample_ids_sha256': sample_digest.hexdigest(), 'images': len(sizes),
             'mean_retained_classes': sum(sizes)/len(sizes), 'class_presence_recall': retained_classes/present_classes if present_classes else None,
             'pixel_recall': retained_pixels/total_pixels if total_pixels else None,
@@ -348,6 +395,18 @@ def evaluate(args, model, data, meta):
             'ms_per_image': sum(times)/len(sizes), 'peak_cuda_mib': peak/2**20 if cuda else None,
             'force_keep_all': args.force_keep_all, 'eval_samples': args.eval_samples,
             'eval_sample_seed': args.eval_sample_seed if args.eval_samples is not None else None}
+    if stage_audit:
+        report['stage_audit'] = True
+        report['stage_metrics'] = {key: confusion_metrics(value, data.classes, seen)
+                                   for key, value in stage_confusions.items()}
+        report['stage_metrics']['final_logits'] = confusion_metrics(confusion, data.classes, seen)
+        n = strength_stats['count']
+        if n:
+            report['exchange_strength'] = {
+                'patch_count': n, 'mean': strength_stats['sum']/n,
+                'mean_abs': strength_stats['abs_sum']/n, 'negative_fraction': strength_stats['negative']/n,
+                'positive_fraction': strength_stats['positive']/n,
+                'min': strength_stats['min'], 'max': strength_stats['max']}
     if compute_loss:
         report['mean_pixel_cross_entropy'] = loss_sum.item() / total_pixels if total_pixels else None
     return report
@@ -372,6 +431,8 @@ def main():
     p.add_argument('--eval-loss', action='store_true', help='Report pixel cross-entropy over the evaluation vocabulary')
     p.add_argument('--eval-sizes', type=int, nargs='+', help='Evaluate at these sizes, averaging native-grid pixel logits across passes')
     p.add_argument('--eval-prompt', dest='eval_prompts', action='append', help='Template containing one {}; repeat to average normalized text embeddings')
+    p.add_argument('--stage-audit', action='store_true', help='Report per-stage confusion from one pass (not a timing benchmark)')
+    p.add_argument('--exchange-mode', choices=EXCHANGE_MODES, help='G03 eval-only strength-matched evidence counterfactual')
     p.add_argument('--exchange-steps', type=int, choices=(0, 1, 2), help='G03 evaluation-only shared-weight pass override')
     p.add_argument('--native-clip-weight', type=float, default=0., help='Weight of native CLIP patch logits in an inference-only blend')
     p.add_argument('--eval-rotations', type=int, choices=(0, 90, 180, 270), nargs='+', help='Rotate inputs, invert output rotations and average logits')
@@ -406,7 +467,7 @@ def main():
     if args.mode != 'train' and args.track_development:
         p.error('--track-development is training only')
     if args.mode != 'eval' and (args.eval_loss or args.eval_sizes or args.eval_rotations
-                               or args.eval_prompts or args.native_clip_weight or args.exchange_steps is not None):
+                               or args.eval_prompts or args.native_clip_weight or args.exchange_steps is not None or args.exchange_mode is not None or args.stage_audit):
         p.error('Evaluation diagnostics are evaluation only')
     args.eval_sizes = tuple(args.eval_sizes) if args.eval_sizes else None
     args.eval_rotations = tuple(args.eval_rotations or (0,))
@@ -448,8 +509,13 @@ def main():
     if args.mode=='eval':
         cfg=Config(**state['metadata']['config']); train_classes=state['metadata']['train_classes']
         multipass = len(args.eval_sizes or (args.size,)) * len(args.eval_rotations) > 1
-        if args.exchange_steps is not None and cfg.variant != 'G03':
-            p.error('--exchange-steps requires a G03 checkpoint')
+        if args.stage_audit and (cfg.variant not in ('C1', 'G03', *DINO_MATCHED_VARIANTS)
+                                 or args.eval_sizes is not None or args.eval_rotations != (0,) or args.native_clip_weight):
+            p.error('--stage-audit requires C1, G03 or matched DINO with one unmodified model pass')
+        if (args.exchange_steps is not None or args.exchange_mode is not None) and cfg.variant != 'G03':
+            p.error('Exchange controls require a G03 checkpoint')
+        if args.exchange_mode not in (None, 'adaptive') and args.exchange_steps == 0:
+            p.error('Counterfactual evidence requires at least one exchange pass')
         if cfg.variant in DINO_MATCHED_VARIANTS and args.native_clip_weight:
             p.error('Matched DINO models do not load a CLIP image tower; use a separate dual-tower arm')
         if cfg.variant == 'C6' and (multipass or args.native_clip_weight) and not args.force_keep_all:
@@ -519,6 +585,7 @@ def main():
                 'limit', 'training_policy', 'alignment_weight', 'region_to_text_loss_fraction',
                 'aux_weight', 'pseudo_weight', 'pseudo_warmup',
                 'fusion_protocol', 'patch_to_text_loss_fraction', 'development_epochs',
+                'prompt', 'dtype', 'tf32', 'ignore_id', 'train_classes',
             ) if key in state['metadata']
         }
         report['inference_sizes'] = args.eval_sizes or (args.size,)
@@ -527,6 +594,9 @@ def main():
         report['native_clip_weight'] = args.native_clip_weight
         if cfg.variant == 'G03':
             report['exchange_steps'] = 2 if args.exchange_steps is None else args.exchange_steps
+            report['exchange_mode'] = args.exchange_mode or 'adaptive'
+    if cfg.variant == 'G03':
+        report['exchange_gain_tanh'] = float(model.core.exchange.gain.detach().tanh().cpu())
     # A partial JSON file must never be mistaken for a completed job/cleanup signal.
     report_tmp = args.output/'report.tmp'
     report_tmp.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n',encoding='utf-8')

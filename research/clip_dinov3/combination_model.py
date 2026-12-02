@@ -55,9 +55,10 @@ class CSeriesSegmenter(DualPatchSegmenter):
             if len(self.dino.blocks) != 12:
                 raise ValueError('Matched DINO variants require the audited ViT-B/16 checkpoint')
             dino_input = (rgb - self.dino_mean) / self.dino_std
+            indices = list(range(12)) if self.config.dino_capacity_control else [8, 9, 10, 11]
             ds = tuple(x.float() for x in self.dino.get_intermediate_layers(
-                dino_input, n=[8, 9, 10, 11], norm=True))
-            guides = ((None, ds[2]), (None, ds[0])) if self.config.has_decoder else ()
+                dino_input, n=indices, norm=True))
+            guides = ((None, ds[indices.index(10)]), (None, ds[indices.index(8)])) if self.config.has_decoder else ()
             return None, ds[-1], (), ds, guides, grid
         if not self.config.uses_dino:
             return self.clip_tokens(rgb)[:, 1:].float(), None, (), (), (), grid
@@ -82,11 +83,11 @@ class CSeriesSegmenter(DualPatchSegmenter):
         guides = ((capture[7], ds[2]), (capture[3], ds[0])) if self.config.has_decoder else ()
         return c, d, tuple(capture[i] for i in indices), ds, guides, grid
 
-    def forward(self, images, text, labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None, exchange_steps=None):
+    def forward(self, images, text, labels=None, ignore=255, force_keep_all=False, status=None, pseudo_enabled=True, alignment_enabled=True, *, score_stage=None, exchange_steps=None, exchange_mode=None):
         c, d, cs, ds, guides, grid = self.extract(images)
         return self.core(c, d, text, self.clip.logit_scale.exp().float(), grid, images.shape[-2:],
                          cs, ds, guides, labels=labels, ignore=ignore, force_keep_all=force_keep_all,
-                         status=status, pseudo_enabled=pseudo_enabled, alignment_enabled=alignment_enabled, score_stage=score_stage, exchange_steps=exchange_steps)
+                         status=status, pseudo_enabled=pseudo_enabled, alignment_enabled=alignment_enabled, score_stage=score_stage, exchange_steps=exchange_steps, exchange_mode=exchange_mode)
 
     @torch.no_grad()
     def audit_features(self, images):

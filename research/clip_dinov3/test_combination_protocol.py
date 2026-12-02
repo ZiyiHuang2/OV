@@ -78,6 +78,42 @@ class TestProtocol(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Nonfinite evaluation logits'):
                 runner.evaluate(args, model, FixtureData(), {})
 
+    def test_stage_audit_preserves_final_metrics_and_same_pixel_support(self):
+        runner = read_runner()
+        class AuditModel(nn.Module):
+            train_classes = ['a','b','c']
+            def text_features(self, classes):
+                return torch.randn(len(classes),8)
+            def forward(self, images, text, force_keep_all, score_stage=None):
+                b,_,h,w=images.shape
+                logits = images.new_zeros((b,5,h,w))
+                logits[:,0] = 1
+                result = {'logits': logits, 'kept': torch.arange(5)}
+                if score_stage == 'both':
+                    native = logits[:,:,::4,::4].clone()
+                    native[:,1] = 2
+                    result.update(native_scores=native, pre_exchange_logits=native,
+                                  coarse_logits=logits[:,:,::4,::4],
+                                  exchange_strength=images.new_full((b,h//4,w//4),-.2))
+                return result
+        args = SimpleNamespace(device='cpu',eval_samples=None,batch_size=2,workers=0,seed=42,
+                               force_keep_all=False,stage_audit=True)
+        model=AuditModel()
+        report=runner.evaluate(args,model,FixtureData(),{})
+        for key in ('native_scores','pre_exchange_logits','coarse_logits','final_logits'):
+            stage=report['stage_metrics'][key]
+            self.assertEqual([sum(row) for row in stage['confusion_matrix']],
+                             [sum(row) for row in report['confusion_matrix']])
+        self.assertNotEqual(report['stage_metrics']['native_scores']['confusion_matrix'],report['confusion_matrix'])
+        self.assertEqual(report['stage_metrics']['final_logits']['confusion_matrix'],report['confusion_matrix'])
+        self.assertAlmostEqual(report['exchange_strength']['mean'],-.2,places=6)
+        self.assertEqual(report['exchange_strength']['negative_fraction'],1.)
+        args.stage_audit=False
+        baseline=runner.evaluate(args,model,FixtureData(),{})
+        self.assertNotIn('stage_metrics',baseline)
+        for key in ('class_iou','seen_miou','unseen_miou','harmonic_iou','confusion_matrix'):
+            self.assertEqual(report[key],baseline[key])
+
     def test_native_clip_blend_and_endpoints(self):
         runner = read_runner()
 
