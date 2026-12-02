@@ -1,0 +1,29 @@
+{
+  "source_manifest": "/path/to/isaid/manifest.json",
+  "source_audit": "/path/to/isaid/data_audit.json",
+  "dinov3_repo": "/path/to/pinned/dinov3",
+  "backbone": "/path/to/dinov3_vitl16_backbone.pth",
+  "head": "/path/to/dinov3_vitl16_dinotxt_vision_head_and_text_encoder-a442d8f5.pth",
+  "bpe": "/path/to/bpe_simple_vocab_16e6.txt.gz",
+  "weights": {
+    "backbone": "REPLACE_WITH_VERIFIED_SHA256",
+    "head": "REPLACE_WITH_VERIFIED_SHA256",
+    "bpe": "REPLACE_WITH_VERIFIED_SHA256"
+  },
+  "device": "cuda:0",
+  "size": 384,
+  "batch_size": 24,
+  "epochs": 15,
+  "seed": 42,
+  "rank": 64,
+  "workers": 4,
+  "mode": "whole",
+  "window": 512,
+  "stride": 256,
+  "prompts": ["a photo of a {}."],
+  "targets": [
+    {"name": "DLRSD_val1401", "manifest": "/path/to/dlrsd/manifest.json"},
+    {"name": "LoveDA_val1669", "manifest": "/path/to/loveda/manifest.json"},
+    {"name": "WHDLD_val494", "manifest": "/path/to/whdld/manifest.json"}
+  ]
+}
