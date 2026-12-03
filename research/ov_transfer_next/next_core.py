@@ -5,6 +5,7 @@ import sys
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torch.utils.checkpoint import checkpoint
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ov_transfer"))
 from configs import resolve
@@ -71,9 +72,33 @@ class ProgressiveInteraction(nn.Module):
         return v, t, tuple(states)
 
 
+class FullResolutionReadout(nn.Module):
+    """Shared RGB guidance and class-shared high-dimensional refinement at input resolution."""
+    def __init__(self, width):
+        super().__init__()
+        self.guide = nn.Sequential(nn.Conv2d(3, 4, 3, padding=1), nn.GELU())
+        self.refine = nn.Sequential(nn.Conv2d(width + 4, width, 1), nn.GELU(),
+                                    nn.Conv2d(width, width, 3, padding=1, groups=width))
+        self.out = zero_conv(width, 1)
+
+    def forward(self, maps, rgb, target):
+        b, k, c, h, w = maps.shape
+        guide = self.guide(F.interpolate(rgb, target, mode="bilinear", align_corners=False))
+        def read(x, g):
+            nc = x.shape[1]
+            x = F.interpolate(x.reshape(b*nc, c, h, w), target, mode="bilinear", align_corners=False)
+            g = g[:, None].expand(-1, nc, -1, -1, -1).reshape(b*nc, 4, *target)
+            return self.out(x + self.refine(torch.cat((x, g), 1))).reshape(b, nc, *target)
+        pieces = []
+        for chunk in maps.split(4, dim=1):
+            pieces.append(checkpoint(read, chunk, guide, use_reentrant=False)
+                          if self.training and torch.is_grad_enabled() else read(chunk, guide))
+        return torch.cat(pieces, 1)
+
+
 class HighDimPrediction(nn.Module):
     """Learned subspace correlations -> serial aggregation -> high-dimensional decoding."""
-    def __init__(self, dim, layer_count, rank, groups=4, width=32, upsampler="guided"):
+    def __init__(self, dim, layer_count, rank, groups=4, width=32, upsampler="guided", decode_resolution="grid4"):
         super().__init__()
         sub = max(4, rank // groups)
         self.groups, self.sub = groups, sub
@@ -87,15 +112,19 @@ class HighDimPrediction(nn.Module):
         self.classes = LinearClassMix(width, dim)
         # Reuse production-tested, image-guided high-dimensional upsampling stages.
         self.upsampler = upsampler
+        self.decode_resolution = decode_resolution
         self.stages = (nn.ModuleList([DecodeStage(width, 16, dim, 0, dim, 2),
                                       DecodeStage(16, 8, dim, 0, dim, 4)])
                        if upsampler == "guided" else None)
-        self.out = zero_conv(8 if upsampler == "guided" else width, 1)
+        self.full_readout = (FullResolutionReadout(8) if upsampler == "guided" and decode_resolution == "full" else None)
+        self.out = (None if self.full_readout is not None
+                    else zero_conv(8 if upsampler == "guided" else width, 1))
         self.coarse_out = zero_linear(width, 1)
 
-    def forward(self, score, native, layers, visual, text, anchor_text, grid, output_size, *, upsampler=None, rgb=None):
-        b, n, k = score.shape
-        parts = [score.unsqueeze(-1), native.unsqueeze(-1)]
+    def forward(self, adaptive, native, seed, layers, visual, text, anchor_text, grid, output_size, *, upsampler=None, rgb=None):
+        b, n, k = adaptive.shape
+        # Preserve independent evidence even when the seed gate favors one branch.
+        parts = [adaptive.unsqueeze(-1), native.unsqueeze(-1)]
         for v, vp, tp in zip((*layers, visual), self.vproj, self.tproj):
             vg = unit(vp(unit(v)).reshape(b, n, self.groups, self.sub))
             tg = unit(tp(unit(shared_text(text, b))).reshape(b, k, self.groups, self.sub))
@@ -104,29 +133,40 @@ class HighDimPrediction(nn.Module):
         maps = x.permute(0, 2, 3, 1).reshape(b*k, -1, *grid)
         maps = self.classes(maps, anchor_text, b)
         aggregated = maps.reshape(b, k, -1, n).permute(0, 3, 1, 2)
-        coarse = score + self.coarse_out(aggregated).squeeze(-1)
+        coarse = seed + self.coarse_out(aggregated).squeeze(-1)
         raw = torch.stack((map_grid(coarse, grid), map_grid(native, grid)), 2).reshape(b*k, 2, *grid)
         if self.upsampler == "guided":
             for stage, layer in zip(self.stages, (layers[-2], layers[-3])):
                 maps = stage(maps, anchor_text, map_grid(layer, grid), raw, b)
-            delta = self.out(maps).reshape(b, k, *maps.shape[-2:])
+            if self.full_readout is not None:
+                if rgb is None:
+                    raise ValueError("Full-resolution guided decoder requires RGB guidance")
+                target = (16*grid[0], 16*grid[1])
+                delta = self.full_readout(maps.reshape(b,k,-1,*maps.shape[-2:]),rgb,target)
+            else:
+                delta = self.out(maps).reshape(b, k, *maps.shape[-2:])
         else:
             if upsampler is None or rgb is None:
                 raise ValueError("AnyUp backend requires verified model and RGB guidance")
             # Keep all evidence channels through the pretrained high-resolution
             # interpolator. Chunk classes; never detach the task-head features.
             maps = maps.reshape(b, k, -1, *grid)
-            target = (4*grid[0], 4*grid[1])
+            factor = 16 if self.decode_resolution == "full" else 4
+            target = (factor*grid[0], factor*grid[1])
             pieces = []
             for start in range(0, k, 4):
                 chunk = maps[:, start:start+4]
                 c = chunk.shape[1]
                 guide = rgb[:, None].expand(-1,c,-1,-1,-1).reshape(b*c,*rgb.shape[1:])
-                hi = upsampler(guide, chunk.reshape(b*c,-1,*grid),
-                               output_size=target, q_chunk_size=64)
-                if hi.shape != (b*c,maps.shape[2],*target):
-                    raise ValueError("AnyUp feature shape mismatch")
-                pieces.append(self.out(hi).reshape(b,c,*target))
+                def read(guide, feat):
+                    hi = upsampler(guide, feat, output_size=target, q_chunk_size=64)
+                    if hi.shape != (feat.shape[0],feat.shape[1],*target):
+                        raise ValueError("AnyUp feature shape mismatch")
+                    return self.out(hi)
+                feat = chunk.reshape(b*c,-1,*grid)
+                piece = (checkpoint(read, guide, feat, use_reentrant=False)
+                         if self.training and torch.is_grad_enabled() else read(guide, feat))
+                pieces.append(piece.reshape(b,c,*target))
             delta = torch.cat(pieces, 1)
         resize = lambda z: F.interpolate(z, output_size, mode="bilinear", align_corners=False)
         return coarse, resize(map_grid(coarse, grid)) + resize(delta)
@@ -146,17 +186,19 @@ class MultiPrototype(nn.Module):
         weight = (self.log_temperature.exp().clamp(.1, 30.) * logits).masked_fill(
             ~valid[None, None], -torch.inf).softmax(-1)
         evidence = (weight * logits).sum(-1)
-        return torch.lerp(score, evidence, self.gate(score, evidence, grid))
+        return torch.lerp(score.float(), evidence.float(), self.gate(score, evidence, grid).float())
 
 
 class NextHead(nn.Module):
-    def __init__(self, arm, dim, rank=64, layer_count=4, upsampler="guided"):
+    def __init__(self, arm, dim, rank=64, layer_count=4, upsampler="guided", decode_resolution="grid4"):
         super().__init__()
         if arm not in ARMS:
             raise ValueError(arm)
         self.arm = arm
         if upsampler not in ("guided", "anyup") or (upsampler == "anyup" and arm not in ("M04", "M05")):
             raise ValueError("AnyUp is supported by M04/M05")
+        if decode_resolution not in ("grid4", "full") or (decode_resolution == "full" and arm not in ("M04", "M05")):
+            raise ValueError("Full-resolution decoder is supported by M04/M05")
         # Three historical compositions can reuse old head verbatim.
         legacy = {"A04-P10": resolve("A04"),
                   "M01-P10": resolve("M01", combination=("A04", "C-X01")),
@@ -170,7 +212,7 @@ class NextHead(nn.Module):
                             if arm in ("M02", "M05") else None)
         self.interaction = Interaction(dim, rank, "both") if self.progressive is None else None
         self.anchor = EvidenceGate()
-        self.high = HighDimPrediction(dim, layer_count, rank, upsampler=upsampler) if arm in ("M04", "M05") else None
+        self.high = HighDimPrediction(dim, layer_count, rank, upsampler=upsampler, decode_resolution=decode_resolution) if arm in ("M04", "M05") else None
         self.decoder = GuidedDecoder(dim, 0, dim) if self.high is None else None
         self.prototypes = MultiPrototype() if arm == "M06" else None
 
@@ -182,7 +224,11 @@ class NextHead(nn.Module):
             # references need the new independent-native mechanism; fail closed.
             if native_raw is not raw:
                 raise ValueError("Legacy composed arms only support frozen encoder")
-            return self.legacy(raw, layers, text, grid, output_size, scale)
+            # Preserve the original head's arithmetic and FP32-only lerp
+            # contracts while permitting autocast on the visual backbone.
+            with torch.autocast(device_type=raw.device.type, enabled=False):
+                return self.legacy(raw.float(), tuple(x.float() for x in layers),
+                                   text.float(), grid, output_size, scale)
         native = cosine(native_raw, text)
         base, _ = self.adapter(raw, layers)
         if self.progressive is not None:
@@ -194,9 +240,10 @@ class NextHead(nn.Module):
             score, queries = self.interaction(base, text, grid)
         if self.prototypes is not None:
             score = self.prototypes(visual, prototypes, prototype_mask, score, grid)
-        score = torch.lerp(score, native, self.anchor(score, native, grid))
+        adaptive = score
+        score = torch.lerp(adaptive.float(), native.float(), self.anchor(adaptive, native, grid).float())
         if self.high is not None:
-            coarse, logits = self.high(score, native, match_layers, visual, queries, text, grid, output_size, upsampler=upsampler, rgb=rgb)
+            coarse, logits = self.high(adaptive, native, score, match_layers, visual, queries, text, grid, output_size, upsampler=upsampler, rgb=rgb)
             logits = scale * logits
         else:
             coarse = score

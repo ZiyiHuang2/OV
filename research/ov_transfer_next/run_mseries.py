@@ -23,7 +23,7 @@ from encoder import load_encoder, sha256_file
 from inference import infer, metrics
 from run_transfer import atomic_save, report, seed_everything, device_rng, schedule, code_identity
 
-SCHEMA = "mseries-v2-1"
+SCHEMA = "mseries-v2-2"
 
 
 def identity(args):
@@ -50,11 +50,24 @@ def collate_train(batch, size):
     return rgb, labels, ids
 
 
+def augment_d4(images, labels):
+    # The same dihedral transform is applied to each image/mask pair.
+    # Use the recorded main-process RNG, not worker RNG, for exact resumption.
+    transforms = torch.randint(8, (len(images),)).tolist()
+    def apply(x, code):
+        x = torch.rot90(x, code % 4, (-2, -1))
+        return x.flip(-1) if code >= 4 else x
+    return (torch.stack([apply(x,c) for x,c in zip(images,transforms)]),
+            torch.stack([apply(y,c) for y,c in zip(labels,transforms)]))
+
+
 def training_meta(args):
     return {"schema": SCHEMA, "arm": args.arm, "tune": args.tune,
             "source": identity(args), "weights": args.hashes,
             "prompts": list(args.prompts), "descriptions_sha256": args.descriptions_hash,
             "upsampler": args.upsampler, "anyup_identity": args.anyup_identity,
+            "decode_resolution": args.decode_resolution, "precision": args.precision,
+            "augment": args.augment,
             "code": code_hashes(), "size": args.size, "rank": args.rank,
             "seed": args.seed, "steps": args.steps, "batch_size": args.batch_size,
             "lr": args.lr, "qv_lr": args.qv_lr, "weight_decay": args.weight_decay,
@@ -73,10 +86,22 @@ def train(args, model, data, bank, meta, device):
     step = seen = epoch = cursor = 0
     loss_sum = 0.
     frozen = [(p, p._version) for p in model.encoder.parameters() if not p.requires_grad]
+    phases = [{"start": 0, "end": args.steps, "lr_scale": 1.}]
     if args.resume:
         state = torch.load(state_path, map_location="cpu", weights_only=True)
         if state["meta"] != meta:
-            raise ValueError("Exact resume metadata mismatch")
+            previous = state["meta"]
+            extending = getattr(args, "extend", False)
+            same_recipe = {k:v for k,v in previous.items() if k != "steps"} == {
+                k:v for k,v in meta.items() if k != "steps"}
+            if not (extending and same_recipe and state["step"] == previous["steps"] < args.steps):
+                raise ValueError("Resume mismatch; extension requires completed prior budget and identical recipe")
+        elif getattr(args, "extend", False):
+            raise ValueError("Extension requires a larger planned step count")
+        phases = state["phases"]
+        if getattr(args, "extend", False):
+            phases = [*phases, {"start": state["step"], "end": args.steps,
+                                 "lr_scale": args.extend_lr_scale}]
         model.restore(state["model"])
         opt.load_state_dict(state["optimizer"])
         step, seen, epoch, cursor, loss_sum = (state[k] for k in
@@ -90,8 +115,14 @@ def train(args, model, data, bank, meta, device):
     def save_state():
         atomic_save(state_path, {"kind": "resume", "meta": meta, "model": model.export(),
                     "optimizer": opt.state_dict(), "step": step, "seen": seen,
-                    "epoch": epoch, "cursor": cursor, "loss_sum": loss_sum,
+                    "epoch": epoch, "cursor": cursor, "loss_sum": loss_sum, "phases": phases,
                     "rng_cpu": torch.get_rng_state(), "rng_cuda": device_rng(device)})
+    def save_eval(path):
+        atomic_save(path, {"kind": "eval", "meta": meta, "model": model.export(),
+                           "step": step, "seen": seen, "phases": phases})
+    phase = phases[-1]
+    precision = getattr(args, "precision", "fp32")
+    augment = getattr(args, "augment", "none")
     start = time.perf_counter()
     if device.type == "cuda":
         torch.cuda.reset_peak_memory_stats(device)
@@ -102,15 +133,19 @@ def train(args, model, data, bank, meta, device):
                             collate_fn=partial(collate_train, size=args.size),
                             generator=torch.Generator().manual_seed(args.seed+epoch))
         for images, labels, ids in loader:
+            if augment == "d4":
+                images, labels = augment_d4(images, labels)
             images, labels = images.to(device), labels.to(device)
             if not (labels != data.ignore).any():
                 raise ValueError(f"Fully ignored batch: {ids}")
-            factor = schedule(step, args.steps, args.warmup)
+            factor = phase["lr_scale"] * schedule(
+                step-phase["start"], phase["end"]-phase["start"], args.warmup)
             for group, lr in zip(opt.param_groups, (args.lr, args.qv_lr)):
                 group["lr"] = lr*factor
             opt.zero_grad(set_to_none=True)
-            logits = model(images, bank)["logits"]
-            loss = F.cross_entropy(logits, labels, ignore_index=data.ignore)
+            with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=precision=="bf16"):
+                logits = model(images, bank)["logits"]
+            loss = F.cross_entropy(logits.float(), labels, ignore_index=data.ignore)
             if not torch.isfinite(loss):
                 raise RuntimeError(f"Nonfinite loss: {ids}")
             loss.backward()
@@ -131,8 +166,13 @@ def train(args, model, data, bank, meta, device):
                 cursor = 0
             if step % 100 == 0 or step <= 3:
                 print(f"step={step}/{args.steps} loss={float(loss):.6f}", flush=True)
-            if step % args.save_every == 0 or step == stop:
+            snapshot = step % getattr(args, "eval_every", 10000) == 0 or step == stop
+            if step % args.save_every == 0 or snapshot:
                 save_state()
+            if snapshot:
+                snapshots = args.output / "checkpoints"
+                snapshots.mkdir(exist_ok=True)
+                save_eval(snapshots / f"step-{step:07d}.pt")
             if step == stop:
                 break
     if any(p._version != version or p.grad is not None for p, version in frozen):
@@ -140,10 +180,9 @@ def train(args, model, data, bank, meta, device):
     complete = step == args.steps
     final = args.output/"final.pt"
     if complete:
-        atomic_save(final, {"kind": "eval", "meta": meta, "model": model.export(),
-                            "step": step, "seen": seen})
+        save_eval(final)
     report(args.output/"train_report.json", {**meta, "step": step, "planned_updates": args.steps,
-           "seen_images": seen, "complete": complete, "mean_loss": loss_sum/step,
+           "seen_images": seen, "complete": complete, "mean_loss": loss_sum/step, "phases": phases,
            "final_sha256": sha256_file(final) if complete else None,
            "trainable_parameters": sum(p.numel() for p in head+tail),
            "seconds_this_invocation": time.perf_counter()-start,
@@ -175,8 +214,9 @@ def evaluate(args, model, data, bank, state, device):
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         start = time.perf_counter()
-        pred_logits = infer(lambda im, _: model(im, bank)["logits"], images, prompt,
-                            args.mode, args.window, args.stride, args.rotations)
+        with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=args.precision=="bf16"):
+            pred_logits = infer(lambda im, _: model(im, bank)["logits"].float(), images, prompt,
+                                args.mode, args.window, args.stride, args.rotations)
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         times.append(time.perf_counter()-start)
@@ -189,6 +229,8 @@ def evaluate(args, model, data, bank, state, device):
         content.update(bytes.fromhex(digests[0]))
     result = {"schema": SCHEMA, "dataset": args.dataset_name, "source": identity(args),
               "checkpoint_training": state["meta"], "checkpoint_step": state["step"],
+              "training_phases": state["phases"], "precision": args.precision,
+              "decode_resolution": args.decode_resolution,
               "checkpoint_sha256": sha256_file(args.checkpoint),
               "manifest_sha256": data.manifest_sha256, "vocab_sha256": data.vocab_sha256,
               "ordered_ids_sha256": sample.hexdigest(), "target_data_sha256": content.hexdigest(),
@@ -216,6 +258,9 @@ def parse(argv=None):
     p.add_argument("--prompt-set", choices=("cafe10", "single"), default="cafe10")
     p.add_argument("--descriptions", type=Path)
     p.add_argument("--upsampler", choices=("guided", "anyup"), default="guided")
+    p.add_argument("--decode-resolution", choices=("grid4", "full"), default="grid4")
+    p.add_argument("--precision", choices=("fp32", "bf16"), default="fp32")
+    p.add_argument("--augment", choices=("none", "d4"), default="none")
     p.add_argument("--anyup-repo", type=Path)
     p.add_argument("--anyup-commit")
     p.add_argument("--anyup-weights", type=Path)
@@ -230,6 +275,9 @@ def parse(argv=None):
     p.add_argument("--weight-decay", type=float, default=.01)
     p.add_argument("--warmup", type=int, default=300)
     p.add_argument("--save-every", type=int, default=500)
+    p.add_argument("--eval-every", type=int, default=10000)
+    p.add_argument("--extend", action="store_true", help="Resume a completed budget using a new LR phase")
+    p.add_argument("--extend-lr-scale", type=float, default=.5)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--device", default="cuda")
@@ -243,14 +291,18 @@ def parse(argv=None):
     p.add_argument("--stride", type=int, default=256)
     p.add_argument("--rotations", nargs="+", type=int, default=[0])
     a = p.parse_args(argv)
-    if a.size <= 0 or a.size % 16 or min(a.steps, a.batch_size, a.rank, a.save_every) <= 0:
+    if a.size <= 0 or a.size % 16 or min(a.steps, a.batch_size, a.rank, a.save_every, a.eval_every) <= 0:
         p.error("Invalid training size or budget")
     if min(a.lr, a.qv_lr) <= 0 or a.weight_decay < 0 or a.warmup < 0 or a.workers < 0:
         p.error("Invalid training policy")
     if (a.limit is not None and a.limit <= 0) or (a.max_steps is not None and a.max_steps <= 0):
         p.error("Invalid smoke/stop limit")
+    if not 0 < a.extend_lr_scale <= 1 or (a.extend and (not a.resume or a.command != "train")):
+        p.error("Extension requires training --resume and an LR scale in (0,1]")
     if a.command == "train" and (not a.arm or a.manifest or a.checkpoint or a.dataset_name):
         p.error("Training requires --arm and source-only inputs")
+    if a.command == "train" and a.decode_resolution == "full" and a.arm not in ("M04","M05"):
+        p.error("Full-resolution decoding is supported only by M04/M05")
     if a.command == "eval" and (not a.checkpoint or not a.manifest or not a.dataset_name or a.resume or a.arm):
         p.error("Evaluation requires checkpoint, manifest and dataset name, not an arm")
     if not 0 < a.stride <= a.window or not a.rotations or len(set(a.rotations)) != len(a.rotations) or any(
@@ -278,6 +330,12 @@ def main():
     device = torch.device(a.device)
     if device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA unavailable")
+    if a.precision == "bf16":
+        if device.type != "cuda":
+            raise ValueError("Formal bf16 requires a supported CUDA device")
+        with torch.cuda.device(device):
+            if not torch.cuda.is_bf16_supported():
+                raise ValueError("BF16 requested but unsupported")
     if a.output.exists() and any(a.output.iterdir()) and not a.resume:
         raise FileExistsError(a.output)
     a.output.mkdir(parents=True, exist_ok=True)
@@ -289,7 +347,9 @@ def main():
         m = state["meta"]
         if state["kind"] != "eval" or m["schema"] != SCHEMA or m["weights"] != a.hashes or (
                 m["source"] != identity(a) or m["code"] != code_hashes() or m["prompts"] != list(a.prompts)
-                or m["upsampler"] != a.upsampler or m["anyup_identity"] != a.anyup_identity):
+                or m["upsampler"] != a.upsampler or m["anyup_identity"] != a.anyup_identity
+                or m["decode_resolution"] != a.decode_resolution
+                or m["descriptions_sha256"] != a.descriptions_hash):
             raise ValueError("Checkpoint identity mismatch")
         if m["limit"] is not None and a.limit is None:
             raise ValueError("Smoke checkpoint cannot produce unrestricted evaluation")
@@ -300,14 +360,16 @@ def main():
     anyup = (load_anyup(a.anyup_repo,a.anyup_commit,a.anyup_weights,a.anyup_sha256)
              if a.upsampler == "anyup" else None)
     torch.manual_seed(a.seed)
-    model = NextModel(encoder, a.arm, a.rank, a.size, a.tune, anyup=anyup).to(device)
+    model = NextModel(encoder, a.arm, a.rank, a.size, a.tune, anyup=anyup,
+                      decode_resolution=a.decode_resolution).to(device)
     if state:
         model.restore(state["model"])
     data = ManifestData(a.source_manifest if a.command=="train" else a.manifest,
                         "train" if a.command=="train" else "val", a.limit,
                         hash_rows=a.command=="eval")
     descriptions = json.loads(a.descriptions.read_text()) if a.descriptions else None
-    bank = build_text_bank(model.encoder, data.classes, a.prompts, descriptions)
+    bank = build_text_bank(model.encoder, data.classes, a.prompts, descriptions,
+                           require_descriptions=a.arm=="M06" and a.limit is None)
     if a.command == "train":
         train(a, model, data, bank, training_meta(a), device)
     else:

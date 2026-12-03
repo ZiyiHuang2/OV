@@ -11,7 +11,7 @@ SINGLE = ("a photo of {}",)
 
 
 @torch.no_grad()
-def build_text_bank(encoder, classes, prompts=PROMPTS, descriptions=None):
+def build_text_bank(encoder, classes, prompts=PROMPTS, descriptions=None, require_descriptions=False):
     if not classes or len(set(classes)) != len(classes) or not prompts:
         raise ValueError("Expected nonempty unique class names and prompt templates")
     descriptions = descriptions or {}
@@ -22,6 +22,11 @@ def build_text_bank(encoder, classes, prompts=PROMPTS, descriptions=None):
         extra = descriptions.get(c, [])
         if not isinstance(extra, list) or any(not isinstance(s, str) or not s.strip() for s in extra):
             raise ValueError(f"Invalid descriptions for {c!r}")
+        if require_descriptions:
+            generic = {p.format(c).strip().casefold() for p in prompts}
+            meaningful = {s.strip().casefold() for s in extra} - generic - {c.strip().casefold()}
+            if len(meaningful) < 2:
+                raise ValueError(f"M06 requires at least two distinct class descriptions for {c!r}")
         rows.append([p.format(c) for p in prompts] + extra)
     chunks = []
     strings = [s for row in rows for s in row]

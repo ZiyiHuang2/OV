@@ -41,7 +41,7 @@ def native_mode(encoder):
 
 
 class NextModel(nn.Module):
-    def __init__(self, encoder, arm, rank=64, size=384, tune="frozen", anyup=None):
+    def __init__(self, encoder, arm, rank=64, size=384, tune="frozen", anyup=None, decode_resolution="grid4"):
         super().__init__()
         if tune not in ("frozen", "tail-qv"):
             raise ValueError(tune)
@@ -51,7 +51,9 @@ class NextModel(nn.Module):
         if tune == "tail-qv":
             enable_tail_qv(encoder)
         self.anyup = anyup.requires_grad_(False).eval() if anyup is not None else None
-        self.head = NextHead(arm, encoder.dim, rank, upsampler="anyup" if anyup is not None else "guided")
+        self.head = NextHead(arm, encoder.dim, rank, upsampler="anyup" if anyup is not None else "guided",
+                             decode_resolution=decode_resolution)
+        self.needs_rgb = anyup is not None or decode_resolution == "full"
 
     def train(self, mode=True):
         super().train(mode)
@@ -71,7 +73,7 @@ class NextModel(nn.Module):
         return self.head(raw, layers, text, grid, images.shape[-2:], self.encoder.scale,
                          native_raw=native_raw, prototypes=prototypes, prototype_mask=mask,
                          upsampler=self.anyup, rgb=self.encoder.preprocess(images,self.size)
-                         if self.anyup is not None else None)
+                         if self.needs_rgb else None)
 
     def export(self):
         return {"head": self.head.state_dict(),
