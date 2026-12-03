@@ -1,0 +1,7 @@
+{
+  "building": ["a building with a constructed roof", "a built structure visible from above"],
+  "road": ["a paved or unpaved route for vehicle travel", "an elongated transportation corridor"],
+  "water": ["a body of water", "a visible river, lake or water surface"],
+  "tree": ["a tree canopy and foliage", "woody vegetation seen from above"],
+  "ship": ["a vessel floating on water", "a boat or ship with a visible hull"]
+}
