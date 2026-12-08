@@ -1,0 +1,13 @@
+{
+  "research/ov_transfer/core.py": "c4d2548e6df22f7d75400eb79329581872d7c6f2",
+  "research/ov_transfer/encoder.py": "58f9b6ea74e6f3bb0bf1efac96fa4d939b1044cd",
+  "research/ov_transfer/inference.py": "cabcb701e7974b1cdff2217c8ac8b916af7ca40e",
+  "research/ov_transfer/data.py": "a2710b6b73859f25cd97344e89e49c38ccecc8ab",
+  "research/ov_transfer/run_transfer.py": "64b9e9e39d5598931f5f361d61d5dda8156ef2e3",
+  "research/ov_transfer_next/text_bank.py": "29f6779058a7e7f4a2282e6af29431ab5bc2b28e",
+  "research/clip_dinov3/combination_core.py": "6a0741a12c9d6b56b52e8ef2d13980cea3cb597f",
+  "research/ov_transfer/configs.py": "675ae7acb588dc52645924efd62822dacbda51c4",
+  "research/ov_transfer/objectives.py": "543648fd4696ee4692b3816783a9190fd4f5d513",
+  "research/clip_dinov3/semantic_exchange.py": "9ed79d63ea62ba132c6e4a5b50195bc559e11887",
+  "research/clip_dinov3/isaid_protocol.py": "a184501b8a10c27a121eb93ea68a260201c0dfb6"
+}

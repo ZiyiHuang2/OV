@@ -1,0 +1,32 @@
+test_alignment_empty (test_nseries.TestN.test_alignment_empty) ... ok
+test_alignment_grad_and_multiple_positives (test_nseries.TestN.test_alignment_grad_and_multiple_positives) ... ok
+test_class_permutation_and_new_vocab (test_nseries.TestN.test_class_permutation_and_new_vocab) ... ok
+test_coordinate_exact_crop (test_nseries.TestN.test_coordinate_exact_crop) ... ok
+test_cross_grad_and_checkpoint (test_nseries.TestN.test_cross_grad_and_checkpoint) ... ok
+test_exact_a04_reuse (test_nseries.TestN.test_exact_a04_reuse) ... ok
+test_four_arm_identity (test_nseries.TestN.test_four_arm_identity) ... ok
+test_inference_rotation_and_global_reuse (test_nseries.TestN.test_inference_rotation_and_global_reuse) ... ok
+test_microbatch_equivalence (test_nseries.TestN.test_microbatch_equivalence) ... ok
+test_source_crop_and_worker_determinism (test_nseries.TestN.test_source_crop_and_worker_determinism) ... ok
+test_source_only_best_latest_and_exact_resume (test_runner.Lifecycle.test_source_only_best_latest_and_exact_resume) ... N03 step=1/4 epoch=1 seg=1.62670 align=1.69542 proto=14 paired=6
+N03 step=2/4 epoch=1 seg=1.54393 align=1.69178 proto=7 paired=3
+N03 source epoch=1 mIoU=6.2500 best=6.2500
+N03 step=3/4 epoch=2 seg=2.11014 align=1.69027 proto=13 paired=5
+N03 source epoch=2 mIoU=6.2500 best=6.2500
+N03 step=1/4 epoch=1 seg=1.62670 align=1.69542 proto=14 paired=6
+N03 step=2/4 epoch=1 seg=1.54393 align=1.69178 proto=7 paired=3
+N03 source epoch=1 mIoU=6.2500 best=6.2500
+N03 step=3/4 epoch=2 seg=2.11014 align=1.69027 proto=13 paired=5
+N03 source epoch=2 mIoU=6.2500 best=6.2500
+toy: 6.25 mIoU
+ok
+test_all_arms (test_production.ProductionShape.test_all_arms) ... N00 params 2473527
+N01 params 2739832
+N02 params 2473527
+N03 params 2739832
+ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 9.657s
+
+OK
