@@ -49,6 +49,8 @@ def render(x, size, grid):
 
 
 def fuse_pair(b0, d0, base, d, valid):
+    if d0 is None:
+        return torch.where(valid, .5*(b0+base), b0)
     return torch.where(valid, .5*(b0+base+d0+d), b0+d0)
 
 
@@ -67,7 +69,7 @@ class GridPhaseA04(nn.Module):
         self.requires_grad_(False)
         self.eval()
 
-    def view(self, rgb, text, controls):
+    def view(self, rgb, text, controls, coarse_only):
         features = self.encoder.backbone.get_intermediate_layers(
             rgb, n=list(self.encoder.layers), norm=True)
         layers = tuple(x.float() for x in features)
@@ -81,6 +83,8 @@ class GridPhaseA04(nn.Module):
 
         g = coarse(self.g.adapter, self.g.interaction, self.g.anchor)
         c = coarse(self.c_adapter, self.c_interaction, self.c_anchor)
+        if coarse_only:
+            return map_grid(g, grid), map_grid(c, grid), None, None
 
         def decode(late, early):
             guides = ((None, late), (None, early))
@@ -94,20 +98,20 @@ class GridPhaseA04(nn.Module):
             wrong = decode(move(layers[-2]), move(layers[-3]))
         return map_grid(g, grid), map_grid(c, grid), detail, wrong
 
-    def aligned(self, rgb, text, size, shift, wrong_guide=False):
-        g, c, detail, wrong = self.view(translate(rgb, shift), text, wrong_guide)
+    def aligned(self, rgb, text, size, shift, wrong_guide=False, coarse_only=False):
+        g, c, detail, wrong = self.view(translate(rgb, shift), text, wrong_guide, coarse_only)
         grid, valid = registration(size, shift, rgb.device)
         base = .5 * (render(g, size, grid) + render(c, size, grid))
-        d = render(detail, size, grid)
+        d = None if coarse_only else render(detail, size, grid)
         return base, d, valid, render(wrong, size, grid) if wrong_guide else None
 
     @torch.inference_mode()
-    def forward(self, images, bank):
+    def forward(self, images, bank, *, coarse_only=False):
         """The selected two-view prototype uses only the original and half-patch views."""
         size = images.shape[-2:]
         rgb = self.encoder.preprocess(images, SIZE)
-        b0, d0, _, _ = self.aligned(rgb, bank[0], size, 0)
-        b8, d8, valid, _ = self.aligned(rgb, bank[0], size, 8)
+        b0, d0, _, _ = self.aligned(rgb, bank[0], size, 0, coarse_only=coarse_only)
+        b8, d8, valid, _ = self.aligned(rgb, bank[0], size, 8, coarse_only=coarse_only)
         return {"logits": fuse_pair(b0, d0, b8, d8, valid)}
 
     def readouts(self, images, bank, *, pairs_only=False):
@@ -125,8 +129,9 @@ class GridPhaseA04(nn.Module):
                 b0, d0 = base, d
             if s in (8, CONTROL):
                 yield f"pair_detail_{s}", b0 + torch.where(valid, .5*(d0+d), d0)
-                yield f"pair_base_{s}", torch.where(valid, .5*(b0+base), b0)
-                yield f"pair_base_local0_{s}", torch.where(valid, .5*(b0+base), b0) + d0
+                pair_base = fuse_pair(b0, None, base, None, valid)
+                yield f"pair_base_{s}", pair_base
+                yield f"pair_base_local0_{s}", pair_base + d0
                 yield f"pair_all_{s}", fuse_pair(b0, d0, base, d, valid)
             if pairs_only or s == CONTROL:
                 continue

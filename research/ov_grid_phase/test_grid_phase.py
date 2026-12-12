@@ -68,6 +68,12 @@ class GridPhaseTest(unittest.TestCase):
         for name, prediction in pairs.items():
             torch.testing.assert_close(prediction, logits[name], rtol=0, atol=0)
         torch.testing.assert_close(net(image, bank)["logits"], logits["pair_all_8"], rtol=0, atol=0)
+        calls = []
+        hook = net.g.decoder.register_forward_hook(lambda *args: calls.append(1))
+        coarse_only = net(image, bank, coarse_only=True)["logits"]
+        hook.remove()
+        self.assertFalse(calls)
+        torch.testing.assert_close(coarse_only, logits["pair_base_8"], rtol=0, atol=0)
         torch.testing.assert_close(logits["pair_all_8"][..., -1, -1], ref[..., -1, -1])
         mean = .5 * (logits["local_0"] + logits["local_8"])
         torch.testing.assert_close(logits["pair_all_8"][..., :80, :120], mean[..., :80, :120])
