@@ -48,6 +48,10 @@ def render(x, size, grid):
                          mode="bilinear", padding_mode="border", align_corners=False)
 
 
+def fuse_pair(b0, d0, base, d, valid):
+    return torch.where(valid, .5*(b0+base+d0+d), b0+d0)
+
+
 class GridPhaseA04(nn.Module):
     """One shared backbone per view. Keep the COCO coarse path and only the G decoder."""
     def __init__(self, grouped, coco):
@@ -90,44 +94,51 @@ class GridPhaseA04(nn.Module):
             wrong = decode(move(layers[-2]), move(layers[-3]))
         return map_grid(g, grid), map_grid(c, grid), detail, wrong
 
-    def readouts(self, images, bank, controls=False):
-        """Stream native-resolution logits. Single shifted views require common support."""
-        size = images.shape[-2:]
-        rgb = self.encoder.preprocess(images, SIZE)
-        shifts = PHASES + (CONTROL,) if controls else PHASES
-        for s in shifts:
-            g, c, detail, wrong = self.view(translate(rgb, s), bank[0], controls)
-            grid, valid = registration(size, s, rgb.device)
-            base = .5 * (render(g, size, grid) + render(c, size, grid))
-            d = render(detail, size, grid)
-            if controls:
-                yield f"base_{s}", base
-                yield f"local_{s}", base + d
-                yield f"wrong_guide_{s}", base + render(wrong, size, grid)
-            if s == 0:
-                b0, d0 = base, d
-                count = valid.float()
-                total_d = d.clone()
-                if controls:
-                    total_b = base.clone()
-            else:
-                if controls and s in (8, CONTROL):
-                    yield f"pair_detail_{s}", b0 + torch.where(valid, .5*(d0+d), d0)
-                    yield f"pair_base_{s}", torch.where(valid, .5*(b0+base), b0)
-                    yield f"pair_base_local0_{s}", torch.where(valid, .5*(b0+base), b0) + d0
-                    yield f"pair_all_{s}", torch.where(valid, .5*(b0+base+d0+d), b0+d0)
-                if s == CONTROL:
-                    continue
-                count += valid
-                total_d += d * valid
-                if controls:
-                    total_b += base * valid
-        if controls:
-            yield "mean_base", total_b / count
-            yield "mean_base_local0", total_b / count + d0
-            yield "mean_all", total_b / count + total_d / count
-        yield "mean_detail", b0 + total_d / count
+    def aligned(self, rgb, text, size, shift, wrong_guide=False):
+        g, c, detail, wrong = self.view(translate(rgb, shift), text, wrong_guide)
+        grid, valid = registration(size, shift, rgb.device)
+        base = .5 * (render(g, size, grid) + render(c, size, grid))
+        d = render(detail, size, grid)
+        return base, d, valid, render(wrong, size, grid) if wrong_guide else None
 
     @torch.inference_mode()
     def forward(self, images, bank):
-        return {"logits": next(self.readouts(images, bank))[1]}
+        """The selected two-view prototype uses only the original and half-patch views."""
+        size = images.shape[-2:]
+        rgb = self.encoder.preprocess(images, SIZE)
+        b0, d0, _, _ = self.aligned(rgb, bank[0], size, 0)
+        b8, d8, valid, _ = self.aligned(rgb, bank[0], size, 8)
+        return {"logits": fuse_pair(b0, d0, b8, d8, valid)}
+
+    def readouts(self, images, bank, *, pairs_only=False):
+        """Stream native-resolution logits. Single shifted views require common support."""
+        size = images.shape[-2:]
+        rgb = self.encoder.preprocess(images, SIZE)
+        shifts = (0, 8, CONTROL) if pairs_only else PHASES + (CONTROL,)
+        for s in shifts:
+            base, d, valid, wrong = self.aligned(rgb, bank[0], size, s, wrong_guide=not pairs_only)
+            yield f"base_{s}", base
+            yield f"local_{s}", base + d
+            if wrong is not None:
+                yield f"wrong_guide_{s}", base + wrong
+            if s == 0:
+                b0, d0 = base, d
+            if s in (8, CONTROL):
+                yield f"pair_detail_{s}", b0 + torch.where(valid, .5*(d0+d), d0)
+                yield f"pair_base_{s}", torch.where(valid, .5*(b0+base), b0)
+                yield f"pair_base_local0_{s}", torch.where(valid, .5*(b0+base), b0) + d0
+                yield f"pair_all_{s}", fuse_pair(b0, d0, base, d, valid)
+            if pairs_only or s == CONTROL:
+                continue
+            if s == 0:
+                count = valid.float()
+                total_b, total_d = base.clone(), d.clone()
+            else:
+                count += valid
+                total_d += d * valid
+                total_b += base * valid
+        if not pairs_only:
+            yield "mean_base", total_b / count
+            yield "mean_base_local0", total_b / count + d0
+            yield "mean_all", total_b / count + total_d / count
+            yield "mean_detail", b0 + total_d / count

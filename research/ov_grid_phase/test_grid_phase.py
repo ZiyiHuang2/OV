@@ -58,13 +58,19 @@ class GridPhaseTest(unittest.TestCase):
         handle.remove()
         net = GridPhaseA04(g, c)
         self.assertNotIn(c.head.legacy.decoder, net.modules())
-        logits = dict(net.readouts(image, bank, controls=True))
+        logits = dict(net.readouts(image, bank))
         size = image.shape[-2:]
         base = .5 * sum(render(v, size, None) for v in coarse)
         ref = base + render(local_detail(captured[0]), size, None)
         torch.testing.assert_close(logits["local_0"], ref, rtol=0, atol=0)
         torch.testing.assert_close(logits["mean_detail"][..., -1, -1], ref[..., -1, -1])
-        torch.testing.assert_close(net(image, bank)["logits"], logits["mean_detail"])
+        pairs = dict(net.readouts(image, bank, pairs_only=True))
+        for name, prediction in pairs.items():
+            torch.testing.assert_close(prediction, logits[name], rtol=0, atol=0)
+        torch.testing.assert_close(net(image, bank)["logits"], logits["pair_all_8"], rtol=0, atol=0)
+        torch.testing.assert_close(logits["pair_all_8"][..., -1, -1], ref[..., -1, -1])
+        mean = .5 * (logits["local_0"] + logits["local_8"])
+        torch.testing.assert_close(logits["pair_all_8"][..., :80, :120], mean[..., :80, :120])
         direct = sum(logits[f"local_{s}"] for s in (0, 4, 8, 12)) / 4
         torch.testing.assert_close(logits["mean_all"][..., :80, :120], direct[..., :80, :120])
 

@@ -74,7 +74,7 @@ def regions(gt, ignore):
 
 
 @torch.inference_mode()
-def evaluate(net, spec, directory, device):
+def evaluate(net, spec, directory, device, pairs_only):
     data = ManifestData(spec["manifest"], "val", hash_rows=True)
     indices = {r["sample_id"]: i for i, r in enumerate(data.rows)}
     ids = spec["ids"]
@@ -91,8 +91,8 @@ def evaluate(net, spec, directory, device):
         row = {}
         edge = zones["edge"]
         correct = {}
-        for name, logits in net.readouts(image[None].to(device), bank, controls=True):
-            pred = logits[0].argmax(0).cpu().numpy()
+        for name, logits in net.readouts(image[None].to(device), bank, pairs_only=pairs_only):
+            pred = logits[0].max(0).indices.cpu().numpy()
             if name.startswith(("base_", "local_")):
                 correct[name] = pred[edge] == gt[edge]
             bins = gt*n + pred
@@ -123,6 +123,7 @@ def main():
     for name in ("dinov3", "backbone", "head", "bpe", "grouped", "coco", "datasets", "output"):
         p.add_argument("--" + name, type=Path, required=True)
     p.add_argument("--device", default="cpu")
+    p.add_argument("--pairs-only", action="store_true", help="Run 0/8/16 without the guide intervention")
     args = p.parse_args()
     specs = json.loads(args.datasets.read_text())
     if not specs or any(not k.isidentifier() for k in specs):
@@ -130,12 +131,12 @@ def main():
     seed_everything(42)
     net, provenance = load_pair(args)
     args.output.mkdir(parents=True)
-    run = dict(checkpoints=provenance, torch=torch.__version__, device=args.device,
+    run = dict(checkpoints=provenance, torch=torch.__version__, device=args.device, pairs_only=args.pairs_only,
                datasets_sha256=sha256_file(args.datasets),
                scripts={f: sha256_file(Path(__file__).with_name(f)) for f in ("grid_phase.py", "run_phase.py")})
     (args.output / "run.json").write_text(json.dumps(run, indent=2) + "\n")
     for key, spec in specs.items():
-        evaluate(net, spec, args.output / key, args.device)
+        evaluate(net, spec, args.output / key, args.device, args.pairs_only)
 
 
 if __name__ == "__main__":
