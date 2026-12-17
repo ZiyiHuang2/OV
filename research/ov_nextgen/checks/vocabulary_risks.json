@@ -1,0 +1,45 @@
+{
+  "status": "Partial review prompts, not dataset labels. Requires the actual source and held-out vocabulary.",
+  "draft_hits": {
+    "35": {
+      "photovoltaic array": [
+        "solar panel",
+        "solar farm"
+      ],
+      "mine": [
+        "quarry",
+        "open pit mine"
+      ],
+      "runway": [
+        "airport runway"
+      ],
+      "railroad": [
+        "railway track"
+      ],
+      "wind power": []
+    },
+    "128": {
+      "photovoltaic array": [
+        "solar panel",
+        "solar farm"
+      ],
+      "mine": [
+        "quarry",
+        "open pit mine",
+        "sand extraction pit"
+      ],
+      "runway": [
+        "airport runway",
+        "runway markings"
+      ],
+      "railroad": [
+        "railway track",
+        "railway switch"
+      ],
+      "wind power": [
+        "wind turbine",
+        "wind farm"
+      ]
+    }
+  }
+}

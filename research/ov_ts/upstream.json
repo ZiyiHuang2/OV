@@ -1,0 +1,25 @@
+{
+  "repository": "ZiyiHuang2/OV",
+  "commit": "f6d170ce6b5e6e1c3622e46e5c70793e9271053f",
+  "files": {
+    "clip_dinov3/combination_core.py": "96d9cadad7ba2a54339e194fcae31f33b9411b27b0940e60225812d3f2fb73c7",
+    "clip_dinov3/isaid_protocol.py": "16663e5d6b39cf03a31b23361c5c56ed2bcd62f0c3ab7639a5834f5c551a1fcd",
+    "clip_dinov3/semantic_exchange.py": "00add7f872caf97b2dd45d15c7064487550b2067425fc7bc48e809062a9ed142",
+    "ov_transfer/configs.py": "ebf646448240f9fde24412bd6657827da30d022eefd0a431f1ea3ba82ac36731",
+    "ov_transfer/core.py": "a23fd6c02db2e774560cf50686edf236946b5b124b1e16f8d9f1a1b9e1d9e7be",
+    "ov_transfer/data.py": "066bc3dbff695b988172b822816288a7cc055ce0525db77ff18bde407683c9c7",
+    "ov_transfer/encoder.py": "3e9798cbaf350d1f67824ad43ebaafa9fb75f469c6acad6afadfe97db69a9e2e",
+    "ov_transfer/inference.py": "bbe780f5adc5521840d25c92295e86a8cef977d079e16a6fafafc789281c67a1",
+    "ov_transfer/objectives.py": "fdcc4c59306ee6ed27f119f8bad7e6daf7ef35346566afa14dc272a782d8fceb",
+    "ov_transfer/run_transfer.py": "6dc427a8b879fc26e1ed8a18d527c3b23a8f14481fb8c57f2290f3a2bad0482d",
+    "ov_transfer_multiview/alignment.py": "d74091413d73ee0d7a90ac7d895a5ff917ef0169b05e776a79e4c848cf2d0bc8",
+    "ov_transfer_multiview/cross_scale_match.py": "1ffdd16c717cef76bd463213ef89caa9900d5b53581abb02ac24304b8e67d190",
+    "ov_transfer_multiview/multiview.py": "b9e8a6d38de9fe5172b67b53bc8fce8c41c143f10072116f393ca6ec1fbcb1e5",
+    "ov_transfer_multiview/nmodel.py": "3cde589c7c61d4dba908e14edba88485c024a1cf71edc279e1e2d01c33234825",
+    "ov_transfer_multiview/run_nseries.py": "b5c84feb8bcbdb1d9d52f768d0ff5a65f91d0d15629c41aa3f4b53bda6029e57",
+    "ov_transfer_multiview/test_nseries.py": "20de70cb74b33e976ee7b80a4248129726583fc0d0babe50631527d96c0b0260",
+    "ov_transfer_multiview/test_production.py": "952e88d488aaaee5760c92e8114e53b5ed0a61b170a5bb7f88e26a009bd7f1ec",
+    "ov_transfer_multiview/test_runner.py": "67d7808ec6336e28aff5ee9eedf18921af92d18fb2d777a3c3add2b65c8bd518",
+    "ov_transfer_next/text_bank.py": "cc3c5643995bf52f0a01caa40377e80cafa2234dd26ca1100b1ae655a598dd47"
+  }
+}

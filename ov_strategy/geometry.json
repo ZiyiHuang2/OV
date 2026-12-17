@@ -1,0 +1,123 @@
+{
+  "scope": "synthetic geometry only, 5 crops per ID, 10x10 box",
+  "ids_per_shape": 4096,
+  "seed": 42,
+  "results": {
+    "512x512": {
+      "uniform": {
+        "union": 0.5921265054494143,
+        "corner_touch": 0.09033203125,
+        "corner_full": 0.049560546875,
+        "center_touch": 1.0,
+        "center_full": 1.0,
+        "quarter_touch": 0.78857421875,
+        "quarter_full": 0.730712890625
+      },
+      "strata": {
+        "union": 0.6756423441693187,
+        "corner_touch": 0.091552734375,
+        "corner_full": 0.05029296875,
+        "center_touch": 1.0,
+        "center_full": 1.0,
+        "quarter_touch": 0.96875,
+        "quarter_full": 0.93994140625
+      },
+      "corners": {
+        "union": 1.0,
+        "corner_touch": 1.0,
+        "corner_full": 1.0,
+        "center_touch": 1.0,
+        "center_full": 0.92822265625,
+        "quarter_touch": 1.0,
+        "quarter_full": 1.0
+      }
+    },
+    "1024x1024": {
+      "uniform": {
+        "union": 0.5930247085634619,
+        "corner_touch": 0.06787109375,
+        "corner_full": 0.046630859375,
+        "center_touch": 1.0,
+        "center_full": 1.0,
+        "quarter_touch": 0.774658203125,
+        "quarter_full": 0.747314453125
+      },
+      "strata": {
+        "union": 0.6747805008199066,
+        "corner_touch": 0.072509765625,
+        "corner_full": 0.050537109375,
+        "center_touch": 1.0,
+        "center_full": 1.0,
+        "quarter_touch": 0.963134765625,
+        "quarter_full": 0.947265625
+      },
+      "corners": {
+        "union": 1.0,
+        "corner_touch": 1.0,
+        "corner_full": 1.0,
+        "center_touch": 1.0,
+        "center_full": 0.9658203125,
+        "quarter_touch": 1.0,
+        "quarter_full": 1.0
+      }
+    },
+    "2048x2048": {
+      "uniform": {
+        "union": 0.26355579996015877,
+        "corner_touch": 0.0224609375,
+        "corner_full": 0.019287109375,
+        "center_touch": 0.465087890625,
+        "center_full": 0.44287109375,
+        "quarter_touch": 0.453125,
+        "quarter_full": 0.432373046875
+      },
+      "strata": {
+        "union": 0.3125,
+        "corner_touch": 0.02783203125,
+        "corner_full": 0.02392578125,
+        "center_touch": 0.566162109375,
+        "center_full": 0.527587890625,
+        "quarter_touch": 0.560546875,
+        "quarter_full": 0.530517578125
+      },
+      "corners": {
+        "union": 0.3054091761005111,
+        "corner_touch": 1.0,
+        "corner_full": 1.0,
+        "center_touch": 0.1103515625,
+        "center_full": 0.103515625,
+        "quarter_touch": 1.0,
+        "quarter_full": 0.10400390625
+      }
+    },
+    "512x1024": {
+      "uniform": {
+        "union": 0.42896433267742395,
+        "corner_touch": 0.049560546875,
+        "corner_full": 0.031494140625,
+        "center_touch": 0.87841796875,
+        "center_full": 0.842041015625,
+        "quarter_touch": 0.620361328125,
+        "quarter_full": 0.571533203125
+      },
+      "strata": {
+        "union": 0.5215018521994352,
+        "corner_touch": 0.0546875,
+        "corner_full": 0.033935546875,
+        "center_touch": 1.0,
+        "center_full": 0.98486328125,
+        "quarter_touch": 0.7978515625,
+        "quarter_full": 0.72314453125
+      },
+      "corners": {
+        "union": 0.58294677734375,
+        "corner_touch": 1.0,
+        "corner_full": 1.0,
+        "center_touch": 0.345458984375,
+        "center_full": 0.310546875,
+        "quarter_touch": 1.0,
+        "quarter_full": 0.156982421875
+      }
+    }
+  }
+}

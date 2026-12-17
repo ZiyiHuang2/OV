@@ -1,0 +1,76 @@
+{
+  "reviewed": false,
+  "aux": [
+    "airport runway",
+    "cargo container",
+    "railway track",
+    "solar panel",
+    "quarry",
+    "industrial chimney",
+    "rice paddy",
+    "fish pond",
+    "rocky shore",
+    "mangrove forest",
+    "school campus",
+    "parking lot",
+    "construction site",
+    "courtyard",
+    "rock outcrop",
+    "irrigation sprinkler",
+    "airport taxiway",
+    "container crane",
+    "railway station",
+    "solar farm",
+    "open pit mine",
+    "oil refinery",
+    "orchard",
+    "salt evaporation pond",
+    "beach",
+    "wetland",
+    "cemetery",
+    "toll booth",
+    "construction crane",
+    "urban plaza",
+    "sand dune",
+    "livestock pen",
+    "airport apron",
+    "container yard",
+    "railway platform"
+  ],
+  "heldout": [],
+  "semantic_groups": {
+    "photovoltaic array": [
+      "solar panel",
+      "solar farm",
+      "solar power plant",
+      "photovoltaic panel",
+      "PV array",
+      "光伏板",
+      "光伏电站"
+    ],
+    "mine": [
+      "quarry",
+      "open pit mine",
+      "sand extraction pit",
+      "mining area",
+      "露天矿",
+      "采石场"
+    ],
+    "runway": [
+      "airport runway",
+      "runway markings",
+      "机场跑道"
+    ],
+    "railroad": [
+      "railway track",
+      "railway",
+      "railway switch",
+      "铁路"
+    ],
+    "wind power": [
+      "wind turbine",
+      "wind farm",
+      "风力发电机"
+    ]
+  }
+}

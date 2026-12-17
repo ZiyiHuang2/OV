@@ -1,0 +1,673 @@
+{
+  "scope": "synthetic 96px to 6x6 frozen means to 24x24; lower absolute error is better",
+  "steps": 60,
+  "seeds": [
+    11,
+    29,
+    47
+  ],
+  "fixed_bilinear": {
+    "edge": {
+      "band_mae": 0.5611196160316467,
+      "target_cells_mae": 0.1272660493850708
+    },
+    "stripe": {
+      "band_mae": 0.5862092971801758,
+      "target_cells_mae": 1.1031464338302612
+    },
+    "ring": {
+      "band_mae": 0.5895500779151917,
+      "target_cells_mae": 1.0915892124176025
+    }
+  },
+  "results": {
+    "X0": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.4861123859882355,
+          "target_cells_mae": 0.12292735775311787
+        },
+        "edge_inverted": {
+          "band_mae": 0.4848136802514394,
+          "target_cells_mae": 0.08103835334380467
+        },
+        "stripe_normal": {
+          "band_mae": 0.5221365491549174,
+          "target_cells_mae": 1.055535078048706
+        },
+        "stripe_inverted": {
+          "band_mae": 0.5849440495173136,
+          "target_cells_mae": 1.080361803372701
+        },
+        "ring_normal": {
+          "band_mae": 0.5295382936795553,
+          "target_cells_mae": 1.0475272337595622
+        },
+        "ring_inverted": {
+          "band_mae": 0.5884529749552408,
+          "target_cells_mae": 1.0673540830612183
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.5102073550224304,
+            "target_cells_mae": 0.135417640209198
+          },
+          "edge_inverted": {
+            "band_mae": 0.5110899806022644,
+            "target_cells_mae": 0.08534583449363708
+          },
+          "stripe_normal": {
+            "band_mae": 0.5251586437225342,
+            "target_cells_mae": 1.050526738166809
+          },
+          "stripe_inverted": {
+            "band_mae": 0.594853401184082,
+            "target_cells_mae": 1.0831024646759033
+          },
+          "ring_normal": {
+            "band_mae": 0.5340419411659241,
+            "target_cells_mae": 1.0448079109191895
+          },
+          "ring_inverted": {
+            "band_mae": 0.5979003310203552,
+            "target_cells_mae": 1.0710328817367554
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.4518071413040161,
+            "target_cells_mae": 0.11823383718729019
+          },
+          "edge_inverted": {
+            "band_mae": 0.4558476209640503,
+            "target_cells_mae": 0.06881189346313477
+          },
+          "stripe_normal": {
+            "band_mae": 0.5120878219604492,
+            "target_cells_mae": 1.0760042667388916
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5816245675086975,
+            "target_cells_mae": 1.1044425964355469
+          },
+          "ring_normal": {
+            "band_mae": 0.520453929901123,
+            "target_cells_mae": 1.0657851696014404
+          },
+          "ring_inverted": {
+            "band_mae": 0.5846751928329468,
+            "target_cells_mae": 1.0895129442214966
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.4963226616382599,
+            "target_cells_mae": 0.11513059586286545
+          },
+          "edge_inverted": {
+            "band_mae": 0.48750343918800354,
+            "target_cells_mae": 0.08895733207464218
+          },
+          "stripe_normal": {
+            "band_mae": 0.5291631817817688,
+            "target_cells_mae": 1.0400742292404175
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5783541798591614,
+            "target_cells_mae": 1.0535403490066528
+          },
+          "ring_normal": {
+            "band_mae": 0.5341190099716187,
+            "target_cells_mae": 1.0319886207580566
+          },
+          "ring_inverted": {
+            "band_mae": 0.5827834010124207,
+            "target_cells_mae": 1.0415164232254028
+          }
+        }
+      ]
+    },
+    "XL": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.47107260425885517,
+          "target_cells_mae": 0.11379849662383397
+        },
+        "edge_inverted": {
+          "band_mae": 0.46955053011576336,
+          "target_cells_mae": 0.08012239634990692
+        },
+        "stripe_normal": {
+          "band_mae": 0.5207904378573099,
+          "target_cells_mae": 1.0431724389394124
+        },
+        "stripe_inverted": {
+          "band_mae": 0.5825754801432291,
+          "target_cells_mae": 1.1029620965321858
+        },
+        "ring_normal": {
+          "band_mae": 0.5279658635457357,
+          "target_cells_mae": 1.036574085553487
+        },
+        "ring_inverted": {
+          "band_mae": 0.5861531694730123,
+          "target_cells_mae": 1.0910756587982178
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.4974766969680786,
+            "target_cells_mae": 0.12207810580730438
+          },
+          "edge_inverted": {
+            "band_mae": 0.4942217469215393,
+            "target_cells_mae": 0.08542734384536743
+          },
+          "stripe_normal": {
+            "band_mae": 0.530277669429779,
+            "target_cells_mae": 1.0316144227981567
+          },
+          "stripe_inverted": {
+            "band_mae": 0.585915207862854,
+            "target_cells_mae": 1.077407717704773
+          },
+          "ring_normal": {
+            "band_mae": 0.538583517074585,
+            "target_cells_mae": 1.026695966720581
+          },
+          "ring_inverted": {
+            "band_mae": 0.59111487865448,
+            "target_cells_mae": 1.0711358785629272
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.42064014077186584,
+            "target_cells_mae": 0.1047355905175209
+          },
+          "edge_inverted": {
+            "band_mae": 0.4256146550178528,
+            "target_cells_mae": 0.06504551321268082
+          },
+          "stripe_normal": {
+            "band_mae": 0.5026158094406128,
+            "target_cells_mae": 1.0603110790252686
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5787926316261292,
+            "target_cells_mae": 1.1535325050354004
+          },
+          "ring_normal": {
+            "band_mae": 0.5111619234085083,
+            "target_cells_mae": 1.0526883602142334
+          },
+          "ring_inverted": {
+            "band_mae": 0.5811768174171448,
+            "target_cells_mae": 1.136720895767212
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.4951009750366211,
+            "target_cells_mae": 0.11458179354667664
+          },
+          "edge_inverted": {
+            "band_mae": 0.48881518840789795,
+            "target_cells_mae": 0.08989433199167252
+          },
+          "stripe_normal": {
+            "band_mae": 0.5294778347015381,
+            "target_cells_mae": 1.037591814994812
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5830186009407043,
+            "target_cells_mae": 1.0779460668563843
+          },
+          "ring_normal": {
+            "band_mae": 0.5341521501541138,
+            "target_cells_mae": 1.030337929725647
+          },
+          "ring_inverted": {
+            "band_mae": 0.5861678123474121,
+            "target_cells_mae": 1.0653702020645142
+          }
+        }
+      ]
+    },
+    "XQ": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.23731939494609833,
+          "target_cells_mae": 0.06364452838897705
+        },
+        "edge_inverted": {
+          "band_mae": 0.23504372437795004,
+          "target_cells_mae": 0.04438827931880951
+        },
+        "stripe_normal": {
+          "band_mae": 0.40335042277971905,
+          "target_cells_mae": 0.9466634591420492
+        },
+        "stripe_inverted": {
+          "band_mae": 0.49583860238393146,
+          "target_cells_mae": 1.1447519461313884
+        },
+        "ring_normal": {
+          "band_mae": 0.41170982519785565,
+          "target_cells_mae": 0.9417235652605692
+        },
+        "ring_inverted": {
+          "band_mae": 0.4908161759376526,
+          "target_cells_mae": 1.132553259531657
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.29272401332855225,
+            "target_cells_mae": 0.06351062655448914
+          },
+          "edge_inverted": {
+            "band_mae": 0.297467976808548,
+            "target_cells_mae": 0.0646834746003151
+          },
+          "stripe_normal": {
+            "band_mae": 0.44039642810821533,
+            "target_cells_mae": 0.9370632767677307
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5060548186302185,
+            "target_cells_mae": 1.2178632020950317
+          },
+          "ring_normal": {
+            "band_mae": 0.4494500458240509,
+            "target_cells_mae": 0.9327916502952576
+          },
+          "ring_inverted": {
+            "band_mae": 0.5051921606063843,
+            "target_cells_mae": 1.2165583372116089
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.2056134194135666,
+            "target_cells_mae": 0.06325814127922058
+          },
+          "edge_inverted": {
+            "band_mae": 0.19753645360469818,
+            "target_cells_mae": 0.03508314490318298
+          },
+          "stripe_normal": {
+            "band_mae": 0.3797106146812439,
+            "target_cells_mae": 0.9548771381378174
+          },
+          "stripe_inverted": {
+            "band_mae": 0.4647532105445862,
+            "target_cells_mae": 1.073246717453003
+          },
+          "ring_normal": {
+            "band_mae": 0.3878392279148102,
+            "target_cells_mae": 0.9482134580612183
+          },
+          "ring_inverted": {
+            "band_mae": 0.4543154239654541,
+            "target_cells_mae": 1.0495741367340088
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.21362075209617615,
+            "target_cells_mae": 0.06416481733322144
+          },
+          "edge_inverted": {
+            "band_mae": 0.21012674272060394,
+            "target_cells_mae": 0.03339821845293045
+          },
+          "stripe_normal": {
+            "band_mae": 0.3899442255496979,
+            "target_cells_mae": 0.9480499625205994
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5167077779769897,
+            "target_cells_mae": 1.1431459188461304
+          },
+          "ring_normal": {
+            "band_mae": 0.3978402018547058,
+            "target_cells_mae": 0.9441655874252319
+          },
+          "ring_inverted": {
+            "band_mae": 0.5129409432411194,
+            "target_cells_mae": 1.131527304649353
+          }
+        }
+      ]
+    },
+    "XP": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.4627489944299062,
+          "target_cells_mae": 0.11882242808739345
+        },
+        "edge_inverted": {
+          "band_mae": 0.4659830331802368,
+          "target_cells_mae": 0.08576104293266933
+        },
+        "stripe_normal": {
+          "band_mae": 0.5319067438443502,
+          "target_cells_mae": 1.129670262336731
+        },
+        "stripe_inverted": {
+          "band_mae": 0.5723035534222921,
+          "target_cells_mae": 1.1161214113235474
+        },
+        "ring_normal": {
+          "band_mae": 0.5403271913528442,
+          "target_cells_mae": 1.1151597499847412
+        },
+        "ring_inverted": {
+          "band_mae": 0.576901932557424,
+          "target_cells_mae": 1.1031296253204346
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.4800403416156769,
+            "target_cells_mae": 0.13447658717632294
+          },
+          "edge_inverted": {
+            "band_mae": 0.4831092357635498,
+            "target_cells_mae": 0.08048810064792633
+          },
+          "stripe_normal": {
+            "band_mae": 0.5234493017196655,
+            "target_cells_mae": 1.120487093925476
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5803905129432678,
+            "target_cells_mae": 1.1045348644256592
+          },
+          "ring_normal": {
+            "band_mae": 0.5335334539413452,
+            "target_cells_mae": 1.1067957878112793
+          },
+          "ring_inverted": {
+            "band_mae": 0.5850211381912231,
+            "target_cells_mae": 1.0905799865722656
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.37863606214523315,
+            "target_cells_mae": 0.0937158539891243
+          },
+          "edge_inverted": {
+            "band_mae": 0.38470691442489624,
+            "target_cells_mae": 0.06862881779670715
+          },
+          "stripe_normal": {
+            "band_mae": 0.511050283908844,
+            "target_cells_mae": 1.1868776082992554
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5560629367828369,
+            "target_cells_mae": 1.1625409126281738
+          },
+          "ring_normal": {
+            "band_mae": 0.5214588046073914,
+            "target_cells_mae": 1.1703983545303345
+          },
+          "ring_inverted": {
+            "band_mae": 0.5617061257362366,
+            "target_cells_mae": 1.151363730430603
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.5295705795288086,
+            "target_cells_mae": 0.1282748430967331
+          },
+          "edge_inverted": {
+            "band_mae": 0.5301329493522644,
+            "target_cells_mae": 0.10816621035337448
+          },
+          "stripe_normal": {
+            "band_mae": 0.561220645904541,
+            "target_cells_mae": 1.0816460847854614
+          },
+          "stripe_inverted": {
+            "band_mae": 0.5804572105407715,
+            "target_cells_mae": 1.081288456916809
+          },
+          "ring_normal": {
+            "band_mae": 0.5659893155097961,
+            "target_cells_mae": 1.0682851076126099
+          },
+          "ring_inverted": {
+            "band_mae": 0.583978533744812,
+            "target_cells_mae": 1.067445158958435
+          }
+        }
+      ]
+    },
+    "XQ-R": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.15703730781873068,
+          "target_cells_mae": 0.05490092188119888
+        },
+        "edge_inverted": {
+          "band_mae": 1.0525602499643962,
+          "target_cells_mae": 0.2226881186167399
+        },
+        "stripe_normal": {
+          "band_mae": 0.1181310440103213,
+          "target_cells_mae": 0.18457361062367758
+        },
+        "stripe_inverted": {
+          "band_mae": 1.1051853895187378,
+          "target_cells_mae": 1.9881946643193562
+        },
+        "ring_normal": {
+          "band_mae": 0.11675436794757843,
+          "target_cells_mae": 0.1755200723807017
+        },
+        "ring_inverted": {
+          "band_mae": 1.123551328976949,
+          "target_cells_mae": 1.9858852624893188
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.14588259160518646,
+            "target_cells_mae": 0.05380293354392052
+          },
+          "edge_inverted": {
+            "band_mae": 1.0507190227508545,
+            "target_cells_mae": 0.22141985595226288
+          },
+          "stripe_normal": {
+            "band_mae": 0.12398841977119446,
+            "target_cells_mae": 0.1972949504852295
+          },
+          "stripe_inverted": {
+            "band_mae": 1.105230689048767,
+            "target_cells_mae": 1.9696601629257202
+          },
+          "ring_normal": {
+            "band_mae": 0.12189104408025742,
+            "target_cells_mae": 0.18700677156448364
+          },
+          "ring_inverted": {
+            "band_mae": 1.123889446258545,
+            "target_cells_mae": 1.9647573232650757
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.16667592525482178,
+            "target_cells_mae": 0.05563905090093613
+          },
+          "edge_inverted": {
+            "band_mae": 1.0670479536056519,
+            "target_cells_mae": 0.22664333879947662
+          },
+          "stripe_normal": {
+            "band_mae": 0.11051283776760101,
+            "target_cells_mae": 0.1774473786354065
+          },
+          "stripe_inverted": {
+            "band_mae": 1.1100356578826904,
+            "target_cells_mae": 2.008615493774414
+          },
+          "ring_normal": {
+            "band_mae": 0.10971711575984955,
+            "target_cells_mae": 0.16909977793693542
+          },
+          "ring_inverted": {
+            "band_mae": 1.1290022134780884,
+            "target_cells_mae": 2.008420944213867
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.15855340659618378,
+            "target_cells_mae": 0.055260781198740005
+          },
+          "edge_inverted": {
+            "band_mae": 1.0399137735366821,
+            "target_cells_mae": 0.22000116109848022
+          },
+          "stripe_normal": {
+            "band_mae": 0.11989187449216843,
+            "target_cells_mae": 0.17897850275039673
+          },
+          "stripe_inverted": {
+            "band_mae": 1.1002898216247559,
+            "target_cells_mae": 1.9863083362579346
+          },
+          "ring_normal": {
+            "band_mae": 0.11865494400262833,
+            "target_cells_mae": 0.17045366764068604
+          },
+          "ring_inverted": {
+            "band_mae": 1.1177623271942139,
+            "target_cells_mae": 1.9844775199890137
+          }
+        }
+      ]
+    },
+    "XQ-A": {
+      "mean": {
+        "edge_normal": {
+          "band_mae": 0.29804832736651105,
+          "target_cells_mae": 0.09160983562469482
+        },
+        "edge_inverted": {
+          "band_mae": 0.3126356800397237,
+          "target_cells_mae": 0.062357641756534576
+        },
+        "stripe_normal": {
+          "band_mae": 0.29767481486002606,
+          "target_cells_mae": 0.7189825375874838
+        },
+        "stripe_inverted": {
+          "band_mae": 0.35268697142601013,
+          "target_cells_mae": 0.8165450096130371
+        },
+        "ring_normal": {
+          "band_mae": 0.29757429162661236,
+          "target_cells_mae": 0.7031318744023641
+        },
+        "ring_inverted": {
+          "band_mae": 0.34302693605422974,
+          "target_cells_mae": 0.7928275664647421
+        }
+      },
+      "per_seed": [
+        {
+          "edge_normal": {
+            "band_mae": 0.29522332549095154,
+            "target_cells_mae": 0.09846162050962448
+          },
+          "edge_inverted": {
+            "band_mae": 0.3415050804615021,
+            "target_cells_mae": 0.06246907636523247
+          },
+          "stripe_normal": {
+            "band_mae": 0.3098566234111786,
+            "target_cells_mae": 0.753807008266449
+          },
+          "stripe_inverted": {
+            "band_mae": 0.3338547945022583,
+            "target_cells_mae": 0.7885134816169739
+          },
+          "ring_normal": {
+            "band_mae": 0.30701902508735657,
+            "target_cells_mae": 0.7361459136009216
+          },
+          "ring_inverted": {
+            "band_mae": 0.3224653899669647,
+            "target_cells_mae": 0.7649897336959839
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.308473140001297,
+            "target_cells_mae": 0.08754755556583405
+          },
+          "edge_inverted": {
+            "band_mae": 0.30075803399086,
+            "target_cells_mae": 0.06468590348958969
+          },
+          "stripe_normal": {
+            "band_mae": 0.29940569400787354,
+            "target_cells_mae": 0.7192689776420593
+          },
+          "stripe_inverted": {
+            "band_mae": 0.34998178482055664,
+            "target_cells_mae": 0.8170015811920166
+          },
+          "ring_normal": {
+            "band_mae": 0.3003750443458557,
+            "target_cells_mae": 0.7042619585990906
+          },
+          "ring_inverted": {
+            "band_mae": 0.3432953953742981,
+            "target_cells_mae": 0.7947163581848145
+          }
+        },
+        {
+          "edge_normal": {
+            "band_mae": 0.29044851660728455,
+            "target_cells_mae": 0.08882033079862595
+          },
+          "edge_inverted": {
+            "band_mae": 0.2956439256668091,
+            "target_cells_mae": 0.05991794541478157
+          },
+          "stripe_normal": {
+            "band_mae": 0.283762127161026,
+            "target_cells_mae": 0.6838716268539429
+          },
+          "stripe_inverted": {
+            "band_mae": 0.37422433495521545,
+            "target_cells_mae": 0.8441199660301208
+          },
+          "ring_normal": {
+            "band_mae": 0.28532880544662476,
+            "target_cells_mae": 0.6689877510070801
+          },
+          "ring_inverted": {
+            "band_mae": 0.3633200228214264,
+            "target_cells_mae": 0.8187766075134277
+          }
+        }
+      ]
+    }
+  }
+}

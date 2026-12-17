@@ -1,0 +1,15 @@
+test_counts_and_empty (test_pilot.PilotTests.test_counts_and_empty) ... ok
+test_fixed_geometry (test_pilot.PilotTests.test_fixed_geometry) ... ok
+test_full_component_before_crop_and_ignore (test_pilot.PilotTests.test_full_component_before_crop_and_ignore) ... ok
+test_missing_inputs_never_start (test_pilot.PilotTests.test_missing_inputs_never_start) ... ok
+test_no_formal_training (test_pilot.PilotTests.test_no_formal_training) ... ok
+test_observation_with_control_and_constant_input (test_pilot.PilotTests.test_observation_with_control_and_constant_input) ... ok
+test_real_n00_head_and_checkpoint (test_pilot.PilotTests.test_real_n00_head_and_checkpoint) ... ok
+test_recovery_trace (test_pilot.PilotTests.test_recovery_trace) ... ok
+test_small_image_no_fictitious_detail (test_pilot.PilotTests.test_small_image_no_fictitious_detail) ... ok
+test_smoke_train_and_summary (test_pilot.PilotTests.test_smoke_train_and_summary) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 4.214s
+
+OK

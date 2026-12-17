@@ -1,0 +1,21 @@
+{
+  "device": "CPU",
+  "encoder": "synthetic",
+  "model": "N03",
+  "input_size": 64,
+  "image_size": [
+    1,
+    3,
+    2048,
+    2048
+  ],
+  "old_classes": 15,
+  "extra_classes": 3,
+  "mode": "whole_plus_slide",
+  "host_maps": true,
+  "stage_maps": 7,
+  "forward_views": 50,
+  "rss_peak_mib_linux": 4155.48046875,
+  "blocked_max_abs": 7.152557373046875e-07,
+  "seconds": 14.557439587999852
+}

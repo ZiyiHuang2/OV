@@ -1,0 +1,336 @@
+{
+  "encoder": "synthetic",
+  "trainable_inventory_dim1024_rank64": {
+    "K0": {
+      "total": 2473527,
+      "layers": {
+        "Conv2d": 29882,
+        "ConvTranspose2d": 3880,
+        "Linear": 2431152,
+        "other": 8613
+      },
+      "components": {
+        "adapter": 1713668,
+        "decoder": 101841,
+        "interaction": 655489,
+        "anchor": 2529
+      }
+    },
+    "K1": {
+      "total": 2473527,
+      "layers": {
+        "Conv2d": 29882,
+        "ConvTranspose2d": 3880,
+        "Linear": 2431152,
+        "other": 8613
+      },
+      "components": {
+        "adapter": 1713668,
+        "decoder": 101841,
+        "interaction": 655489,
+        "anchor": 2529
+      }
+    },
+    "K2": {
+      "total": 2473527,
+      "layers": {
+        "Conv2d": 29882,
+        "ConvTranspose2d": 3880,
+        "Linear": 2431152,
+        "other": 8613
+      },
+      "components": {
+        "adapter": 1713668,
+        "decoder": 101841,
+        "interaction": 655489,
+        "anchor": 2529
+      }
+    },
+    "K3": {
+      "total": 2473527,
+      "layers": {
+        "Conv2d": 29882,
+        "ConvTranspose2d": 3880,
+        "Linear": 2431152,
+        "other": 8613
+      },
+      "components": {
+        "adapter": 1713668,
+        "decoder": 101841,
+        "interaction": 655489,
+        "anchor": 2529
+      }
+    },
+    "E00": {
+      "total": 1713669,
+      "layers": {
+        "Conv2d": 0,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668
+      }
+    },
+    "E01": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E02": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E03": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E04": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E02-P": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E00-L": {
+      "total": 680581,
+      "layers": {
+        "Conv2d": 0,
+        "ConvTranspose2d": 0,
+        "Linear": 672384,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 680580
+      }
+    },
+    "E01-G": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "E04-K1": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "X0": {
+      "total": 1859502,
+      "layers": {
+        "Conv2d": 145833,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 145833
+      }
+    },
+    "XL": {
+      "total": 1862008,
+      "layers": {
+        "Conv2d": 148339,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 148339
+      }
+    },
+    "XQ": {
+      "total": 1857925,
+      "layers": {
+        "Conv2d": 144256,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 144256
+      }
+    },
+    "XP": {
+      "total": 1857479,
+      "layers": {
+        "Conv2d": 143810,
+        "ConvTranspose2d": 0,
+        "Linear": 1705472,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 143810
+      }
+    },
+    "XQ-R": {
+      "total": 1881221,
+      "layers": {
+        "Conv2d": 151168,
+        "ConvTranspose2d": 0,
+        "Linear": 1721856,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 144256,
+        "detail": 23296
+      }
+    },
+    "XQ-A": {
+      "total": 1881221,
+      "layers": {
+        "Conv2d": 151168,
+        "ConvTranspose2d": 0,
+        "Linear": 1721856,
+        "other": 8197
+      },
+      "components": {
+        "semantic": 1713668,
+        "space": 144256,
+        "detail": 23296
+      }
+    }
+  },
+  "toy_gradient_l2_at_init_and_after_one_step": [
+    {
+      "adapter_in": 0.0,
+      "adapter_out": 0.44297805428504944,
+      "global_q": 0.0,
+      "global_out": 0.019409703090786934,
+      "local_q": 0.0,
+      "local_out": 0.1251993626356125,
+      "class_qk": 0.0,
+      "decoder_out": 0.34862348437309265
+    },
+    {
+      "adapter_in": 0.0025693185161799192,
+      "adapter_out": 0.44046762585639954,
+      "global_q": 0.0009034592658281326,
+      "global_out": 0.019449936226010323,
+      "local_q": 1.20940214287657e-07,
+      "local_out": 0.1244838610291481,
+      "class_qk": 7.041702474452904e-07,
+      "decoder_out": 0.3477645218372345
+    }
+  ],
+  "toy_kernel_inner_4x4": {
+    "E01": {
+      "center_mean": 0.11315345764160156,
+      "entropy_mean_nats": 2.195493221282959
+    },
+    "E01-G": {
+      "center_mean": 0.5453518629074097,
+      "entropy_mean_nats": 1.193808913230896
+    },
+    "X0": {
+      "center_mean": 0.539930522441864,
+      "entropy_mean_nats": 1.1983294486999512
+    },
+    "XL": {
+      "center_mean": 0.539930522441864,
+      "entropy_mean_nats": 1.1983294486999512
+    },
+    "XQ": {
+      "center_mean": 0.539930522441864,
+      "entropy_mean_nats": 1.1983294486999512
+    },
+    "XP": {
+      "center_mean": 0.5399305820465088,
+      "entropy_mean_nats": 1.1983294486999512
+    },
+    "XQ-R": {
+      "center_mean": 0.539930522441864,
+      "entropy_mean_nats": 1.1983294486999512
+    },
+    "XQ-A": {
+      "center_mean": 0.539930522441864,
+      "entropy_mean_nats": 1.1983294486999512
+    }
+  },
+  "toy_spatial": {
+    "all_same": {
+      "coverage": 1.0,
+      "grad_norm": 0.0,
+      "components": 1,
+      "represented": 1,
+      "sampled_sites": 64,
+      "supervised_sites": 64,
+      "informative_sites": 0
+    },
+    "one_competitor": {
+      "coverage": 1.0,
+      "grad_norm": 0.036084387451410294,
+      "components": 1,
+      "represented": 1,
+      "sampled_sites": 64,
+      "supervised_sites": 64,
+      "informative_sites": 64
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "scope": "Synthetic CPU source and target. Reload historical best.pt in v1.3.1, compare with original evaluation.",
+  "results": {
+    "v1": {
+      "arms": [
+        "K1",
+        "E04"
+      ],
+      "matched": [
+        "checkpoint_sha256",
+        "target_data_sha256",
+        "miou_percent",
+        "confusion_matrix"
+      ],
+      "K1_stages_match": true
+    },
+    "v1.1": {
+      "arms": [
+        "K1",
+        "E04"
+      ],
+      "matched": [
+        "checkpoint_sha256",
+        "target_data_sha256",
+        "miou_percent",
+        "confusion_matrix"
+      ],
+      "K1_stages_match": true
+    },
+    "v1.2": {
+      "arms": [
+        "K1",
+        "E04"
+      ],
+      "matched": [
+        "checkpoint_sha256",
+        "target_data_sha256",
+        "miou_percent",
+        "confusion_matrix"
+      ],
+      "K1_stages_match": true
+    },
+    "v1.3": {
+      "arms": [
+        "K1",
+        "E04"
+      ],
+      "matched": [
+        "checkpoint_sha256",
+        "target_data_sha256",
+        "miou_percent",
+        "confusion_matrix"
+      ],
+      "K1_stages_match": true
+    }
+  }
+}
